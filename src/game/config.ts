@@ -1,7 +1,7 @@
 // All tunable constants live here so balance/map changes never require
 // hunting through game logic.
 
-import type { Point } from './types';
+import type { EnemyType, Point } from './types';
 
 // ---------------------------------------------------------------------------
 // World / map
@@ -42,6 +42,28 @@ export const PATH_WAYPOINTS: ReadonlyArray<Point> = PATH_CELLS.map(([c, r]) => c
 export const BASE_POSITION: Point = PATH_WAYPOINTS[PATH_WAYPOINTS.length - 1];
 export const BASE_RADIUS = 34;
 
+export const BASE_MAX_HEALTH = 20;
+
+// ---------------------------------------------------------------------------
+// Enemies
+// ---------------------------------------------------------------------------
+// One table, one row per type. Systems read from here; nothing else hard-codes
+// enemy numbers. Speeds are world units per second (a cell is 40 units).
+export interface EnemyStats {
+  maxHealth: number;
+  speed: number;
+  radius: number;
+  baseDamage: number;
+  color: string;
+}
+
+export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
+  scout: { maxHealth: 40, speed: 85, radius: 9, baseDamage: 1, color: '#c6f36b' },
+  grunt: { maxHealth: 90, speed: 60, radius: 12, baseDamage: 2, color: '#ffa94d' },
+  tank: { maxHealth: 320, speed: 38, radius: 17, baseDamage: 5, color: '#b388ff' },
+  runner: { maxHealth: 55, speed: 140, radius: 10, baseDamage: 1, color: '#ff5d8f' },
+};
+
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
@@ -60,4 +82,8 @@ export const COLORS = {
   base: '#3de0ff',
   baseCore: '#e6fbff',
   debugText: 'rgba(200, 215, 255, 0.7)',
+  enemyOutline: 'rgba(5, 8, 20, 0.85)',
+  healthBarBack: 'rgba(0, 0, 0, 0.6)',
+  healthBarHigh: '#5dff9b',
+  healthBarLow: '#ff5d5d',
 } as const;

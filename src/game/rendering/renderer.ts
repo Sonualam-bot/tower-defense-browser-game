@@ -5,13 +5,14 @@ import {
   BASE_RADIUS,
   CELL_SIZE,
   COLORS,
+  ENEMY_STATS,
   GRID_COLS,
   GRID_ROWS,
   PATH_WAYPOINTS,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from '../config';
-import type { GameState } from '../types';
+import type { Enemy, GameState, Point } from '../types';
 
 /**
  * How the fixed-size world maps onto the actual canvas.
@@ -45,6 +46,18 @@ export function computeViewport(cssWidth: number, cssHeight: number, dpr: number
   };
 }
 
+/**
+ * Converts a point in canvas CSS pixels (e.g. from a mouse event) into world
+ * units. This is just the viewport transform run backwards:
+ *   screen = world * scale + offset   =>   world = (screen - offset) / scale
+ */
+export function screenToWorld(viewport: Viewport, cssX: number, cssY: number): Point {
+  return {
+    x: (cssX - viewport.offsetX) / viewport.scale,
+    y: (cssY - viewport.offsetY) / viewport.scale,
+  };
+}
+
 export interface DebugInfo {
   fps: number;
 }
@@ -54,6 +67,7 @@ export function renderFrame(
   ctx: CanvasRenderingContext2D,
   viewport: Viewport,
   state: GameState,
+  alpha: number,
   debug: DebugInfo,
 ): void {
   // 1. Clear the whole backing store in raw device pixels.
@@ -71,6 +85,7 @@ export function renderFrame(
   drawPath(ctx);
   drawSpawn(ctx);
   drawBase(ctx, state.time);
+  drawEnemies(ctx, state.enemies, alpha);
   drawDebug(ctx, debug);
 }
 
@@ -156,13 +171,7 @@ function drawBase(ctx: CanvasRenderingContext2D, time: number): void {
   // Hexagon body
   ctx.fillStyle = COLORS.base;
   ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 3) * i + Math.PI / 6;
-    const px = x + Math.cos(angle) * BASE_RADIUS;
-    const py = y + Math.sin(angle) * BASE_RADIUS;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
+  polygon(ctx, x, y, BASE_RADIUS, 6, Math.PI / 6);
   ctx.closePath();
   ctx.fill();
 
@@ -170,6 +179,83 @@ function drawBase(ctx: CanvasRenderingContext2D, time: number): void {
   ctx.beginPath();
   ctx.arc(x, y, BASE_RADIUS * 0.4, 0, Math.PI * 2);
   ctx.fill();
+}
+
+function drawEnemies(ctx: CanvasRenderingContext2D, enemies: Enemy[], alpha: number): void {
+  for (const enemy of enemies) {
+    if (!enemy.active) continue;
+
+    // Interpolate between the previous and current simulation positions.
+    const x = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
+    const y = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
+
+    ctx.fillStyle = ENEMY_STATS[enemy.type].color;
+    ctx.strokeStyle = COLORS.enemyOutline;
+    ctx.lineWidth = 2;
+    drawEnemyShape(ctx, enemy, x, y);
+    ctx.fill();
+    ctx.stroke();
+
+    if (enemy.health < enemy.maxHealth) {
+      drawHealthBar(ctx, x, y - enemy.radius - 8, enemy.radius * 2, enemy.health / enemy.maxHealth);
+    }
+  }
+}
+
+/** Builds the outline path for an enemy; each type gets its own silhouette. */
+function drawEnemyShape(ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, y: number): void {
+  const r = enemy.radius;
+  ctx.beginPath();
+  switch (enemy.type) {
+    case 'scout': // small circle
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      break;
+    case 'grunt': // square
+      ctx.rect(x - r, y - r, r * 2, r * 2);
+      break;
+    case 'tank': // big octagon
+      polygon(ctx, x, y, r, 8, Math.PI / 8);
+      break;
+    case 'runner': {
+      // Arrow-like triangle pointing the way it is heading.
+      const target = PATH_WAYPOINTS[Math.min(enemy.pathIndex, PATH_WAYPOINTS.length - 1)];
+      const angle = Math.atan2(target.y - enemy.y, target.x - enemy.x);
+      polygon(ctx, x, y, r * 1.2, 3, angle);
+      break;
+    }
+  }
+  ctx.closePath();
+}
+
+function polygon(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  sides: number,
+  rotation: number,
+): void {
+  for (let i = 0; i < sides; i++) {
+    const a = rotation + (Math.PI * 2 * i) / sides;
+    const px = x + Math.cos(a) * radius;
+    const py = y + Math.sin(a) * radius;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+}
+
+function drawHealthBar(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  y: number,
+  width: number,
+  fraction: number,
+): void {
+  const left = centerX - width / 2;
+  ctx.fillStyle = COLORS.healthBarBack;
+  ctx.fillRect(left - 1, y - 1, width + 2, 5);
+  ctx.fillStyle = fraction > 0.35 ? COLORS.healthBarHigh : COLORS.healthBarLow;
+  ctx.fillRect(left, y, width * fraction, 3);
 }
 
 function drawDebug(ctx: CanvasRenderingContext2D, debug: DebugInfo): void {

@@ -1,19 +1,21 @@
+import { useState } from 'react';
 import { GameCanvas } from './components/GameCanvas';
+import { GameHUD } from './components/GameHUD';
+import type { HudSnapshot } from './game/engine';
 
-// Milestone 1: the layout shell from the wireframe. The side panels are
-// placeholders; they become real components (GameHUD, TowerShop,
-// TowerUpgradePanel, controls) in later milestones.
+// The layout shell from the wireframe. Side panels are still placeholders;
+// they become real components (TowerShop, TowerUpgradePanel, controls) in
+// later milestones.
 export default function App() {
+  // The ONLY game data React holds: a small snapshot, refreshed at most
+  // ~10 times per second. Enemies themselves never enter React state.
+  const [hud, setHud] = useState<HudSnapshot | null>(null);
+
   return (
     <div className="app">
       <header className="panel hud">
         <h1 className="title">Neon Bastion</h1>
-        <div className="hud-stats">
-          <span>Base —</span>
-          <span>Credits —</span>
-          <span>Score —</span>
-          <span>Wave —</span>
-        </div>
+        <GameHUD snapshot={hud} />
       </header>
 
       <aside className="panel shop">
@@ -22,7 +24,7 @@ export default function App() {
       </aside>
 
       <main className="board">
-        <GameCanvas />
+        <GameCanvas onHudUpdate={setHud} />
       </main>
 
       <aside className="panel selected">
@@ -31,7 +33,9 @@ export default function App() {
       </aside>
 
       <footer className="panel controls">
-        <p className="muted">Wave, pause, restart and speed controls arrive in Milestones 3–5.</p>
+        <p className="muted">
+          Demo mode: enemies spawn on a loop. Click an enemy to damage it (temporary until towers exist).
+        </p>
       </footer>
     </div>
   );

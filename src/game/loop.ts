@@ -65,9 +65,12 @@ export interface GameLoop {
  * Creates the one animation loop for the whole game.
  *
  * @param update called 0..N times per frame, always with the same fixed dt
- * @param render called exactly once per animation frame
+ * @param render called exactly once per animation frame, with `alpha`
  */
-export function createLoop(update: (dtSeconds: number) => void, render: () => void): GameLoop {
+export function createLoop(
+  update: (dtSeconds: number) => void,
+  render: (alpha: number) => void,
+): GameLoop {
   // null means "not running". Keeping the id lets stop() cancel the pending
   // frame. That is the key to never leaking a second loop.
   let frameId: number | null = null;
@@ -84,7 +87,13 @@ export function createLoop(update: (dtSeconds: number) => void, render: () => vo
     for (let i = 0; i < result.steps; i++) {
       update(SIM_STEP_SECONDS);
     }
-    render();
+
+    // alpha (0..1) = how far we are between the last simulation step and the
+    // next one. The renderer uses it to draw entities between their previous
+    // and current positions. Without it, on a 144 Hz screen (60 Hz sim) about
+    // half of the frames would show no movement at all, which looks like
+    // stutter.
+    render(accumulatorMs / SIM_STEP_MS);
 
     // Schedule the next frame *after* this one finished.
     frameId = requestAnimationFrame(frame);

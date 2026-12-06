@@ -104,6 +104,14 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
+.stat strong {
+  font-weight: 600;
+}
+
+.stat-danger {
+  color: #ff6b6b;
+}
+
 /* ---------- Canvas ----------
    The container takes whatever space the grid gives it.
    The canvas is absolutely positioned so its size never affects layout,

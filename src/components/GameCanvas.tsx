@@ -1,5 +1,10 @@
-import { useEffect, useRef } from 'react';
-import { GameEngine } from '../game/engine';
+import { useEffect, useRef, type PointerEvent } from 'react';
+import { GameEngine, type HudSnapshot } from '../game/engine';
+
+interface GameCanvasProps {
+  /** Receives throttled HUD snapshots from the engine (about 10 per second at most). */
+  onHudUpdate: (snapshot: HudSnapshot) => void;
+}
 
 /**
  * The bridge between React and the engine.
@@ -7,16 +12,26 @@ import { GameEngine } from '../game/engine';
  * React renders this component once; the canvas pixels are then driven
  * entirely by the engine's loop. No React state changes per frame.
  */
-export function GameCanvas() {
+export function GameCanvas({ onHudUpdate }: GameCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const engineRef = useRef<GameEngine | null>(null);
+
+  // Keep the latest callback in a ref so the engine effect below does not
+  // depend on it. If the parent passed a new function on every render, the
+  // effect would otherwise tear down and rebuild the whole engine each time.
+  const onHudUpdateRef = useRef(onHudUpdate);
+  useEffect(() => {
+    onHudUpdateRef.current = onHudUpdate;
+  }, [onHudUpdate]);
 
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
 
-    const engine = new GameEngine(canvas);
+    const engine = new GameEngine(canvas, (snapshot) => onHudUpdateRef.current(snapshot));
+    engineRef.current = engine;
 
     // Watch the *container* (sized by CSS layout), not the window. This also
     // catches layout changes that are not window resizes (e.g. a side panel
@@ -36,12 +51,25 @@ export function GameCanvas() {
     return () => {
       observer.disconnect();
       engine.dispose();
+      engineRef.current = null;
     };
   }, []);
 
+  // One pointer handler for the whole battlefield. We only convert to
+  // canvas-relative CSS pixels here; the engine converts to world units.
+  function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    engineRef.current?.handlePointerDown(event.clientX - rect.left, event.clientY - rect.top);
+  }
+
   return (
     <div ref={containerRef} className="canvas-container">
-      <canvas ref={canvasRef} className="game-canvas" aria-label="Tower defense battlefield" />
+      <canvas
+        ref={canvasRef}
+        className="game-canvas"
+        aria-label="Tower defense battlefield"
+        onPointerDown={handlePointerDown}
+      />
     </div>
   );
 }

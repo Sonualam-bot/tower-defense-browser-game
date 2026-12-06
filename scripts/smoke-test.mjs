@@ -98,6 +98,55 @@ try {
     }
     await context.close();
   }
+
+  // ---- Gameplay checks with a fake clock --------------------------------
+  // Playwright's clock fakes requestAnimationFrame and performance.now, so we
+  // can fast-forward game time deterministically instead of waiting for real.
+  {
+    const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    await context.clock.install();
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(url, { waitUntil: 'load' });
+    await page.clock.runFor(100);
+
+    const hud = async () => ({
+      base: (await page.getByTestId('base-health').innerText()).trim(),
+      enemies: Number((await page.getByTestId('enemy-count').innerText()).replace(/\D/g, '')),
+    });
+
+    check('[game] base starts at full health', (await hud()).base.endsWith('20 / 20'), (await hud()).base);
+
+    // At ~2 s the first scout (85 units/s) is ~170 units along the first
+    // segment, at world y = 140. Click it twice (30 dmg each, scout has 40 hp).
+    await page.clock.runFor(1900);
+    const before = (await hud()).enemies;
+    const target = await page.evaluate(() => {
+      const r = document.querySelector('canvas').getBoundingClientRect();
+      const scale = Math.min(r.width / 1280, r.height / 720);
+      const ox = (r.width - 1280 * scale) / 2;
+      const oy = (r.height - 720 * scale) / 2;
+      const worldX = -20 + 85 * 2.0;
+      return { x: r.left + ox + worldX * scale, y: r.top + oy + 140 * scale };
+    });
+    await page.mouse.click(target.x, target.y);
+    await page.clock.runFor(16);
+    await page.mouse.click(target.x, target.y);
+    await page.clock.runFor(300);
+    const afterKill = (await hud()).enemies;
+    check('[game] clicking an enemy twice kills it', afterKill === before - 1, `enemies ${before} -> ${afterKill}`);
+
+    // First leak: runner spawned at 3 s needs ~19 s for the 2640-unit path.
+    await page.clock.runFor(23_000);
+    const later = await hud();
+    const health = Number(later.base.match(/(\d+) \//)[1]);
+    check('[game] leaked enemies reduce base health', health < 20, later.base);
+    await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/gameplay.png` : 'smoke-gameplay.png' });
+
+    check('[game] no page errors', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
 } finally {
   await browser.close();
 }
