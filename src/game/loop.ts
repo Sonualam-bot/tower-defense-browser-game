@@ -1,0 +1,110 @@
+// The single central game loop.
+//
+// Design: "fixed timestep with an accumulator".
+//   - The browser calls us once per display refresh (60 Hz, 144 Hz, ...).
+//   - We add the real elapsed time to an "accumulator".
+//   - While the accumulator holds at least one fixed step (1/60 s), we run one
+//     simulation update and subtract that step.
+//   - Then we render once.
+// Result: the simulation always advances in identical 1/60 s chunks, so game
+// behaviour does not depend on the monitor's refresh rate or on frame jitter.
+
+/** Length of one simulation step in milliseconds (60 updates per second). */
+export const SIM_STEP_MS = 1000 / 60;
+/** The same step in seconds, which is what game systems use for movement maths. */
+export const SIM_STEP_SECONDS = SIM_STEP_MS / 1000;
+
+/**
+ * A single frame can never contribute more than this much time. If the tab
+ * was in the background for 10 seconds, we do NOT try to simulate 10 seconds
+ * at once when it comes back. The game simply resumes.
+ */
+export const MAX_FRAME_MS = 100;
+
+/**
+ * Safety cap on simulation steps per rendered frame. Prevents the "spiral of
+ * death": if updates are slow, running more of them to catch up makes the next
+ * frame even slower, and so on. Excess time is dropped instead.
+ */
+export const MAX_STEPS_PER_FRAME = 10;
+
+export interface FrameTimeResult {
+  /** How many fixed simulation steps to run this frame. */
+  steps: number;
+  /** Leftover time (< one step) carried into the next frame. */
+  accumulatorMs: number;
+}
+
+/**
+ * Pure function holding the accumulator maths. Kept separate from
+ * requestAnimationFrame so it can be unit-tested without a browser.
+ */
+export function consumeFrameTime(accumulatorMs: number, frameMs: number): FrameTimeResult {
+  // Clamp: negative deltas can happen (rAF timestamp slightly earlier than our
+  // start time) and huge deltas happen after tab stalls.
+  const clampedFrameMs = Math.min(Math.max(frameMs, 0), MAX_FRAME_MS);
+
+  let accumulated = accumulatorMs + clampedFrameMs;
+  let steps = Math.floor(accumulated / SIM_STEP_MS);
+  accumulated -= steps * SIM_STEP_MS;
+
+  if (steps > MAX_STEPS_PER_FRAME) {
+    steps = MAX_STEPS_PER_FRAME; // drop the backlog rather than spiral
+  }
+
+  return { steps, accumulatorMs: accumulated };
+}
+
+export interface GameLoop {
+  start(): void;
+  stop(): void;
+  isRunning(): boolean;
+}
+
+/**
+ * Creates the one animation loop for the whole game.
+ *
+ * @param update called 0..N times per frame, always with the same fixed dt
+ * @param render called exactly once per animation frame
+ */
+export function createLoop(update: (dtSeconds: number) => void, render: () => void): GameLoop {
+  // null means "not running". Keeping the id lets stop() cancel the pending
+  // frame. That is the key to never leaking a second loop.
+  let frameId: number | null = null;
+  let lastTime = 0;
+  let accumulatorMs = 0;
+
+  function frame(now: number): void {
+    const frameMs = now - lastTime;
+    lastTime = now;
+
+    const result = consumeFrameTime(accumulatorMs, frameMs);
+    accumulatorMs = result.accumulatorMs;
+
+    for (let i = 0; i < result.steps; i++) {
+      update(SIM_STEP_SECONDS);
+    }
+    render();
+
+    // Schedule the next frame *after* this one finished.
+    frameId = requestAnimationFrame(frame);
+  }
+
+  return {
+    start() {
+      if (frameId !== null) return; // already running: never start twice
+      lastTime = performance.now();
+      accumulatorMs = 0;
+      frameId = requestAnimationFrame(frame);
+    },
+    stop() {
+      if (frameId !== null) {
+        cancelAnimationFrame(frameId);
+        frameId = null;
+      }
+    },
+    isRunning() {
+      return frameId !== null;
+    },
+  };
+}

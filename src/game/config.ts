@@ -1,0 +1,63 @@
+// All tunable constants live here so balance/map changes never require
+// hunting through game logic.
+
+import type { Point } from './types';
+
+// ---------------------------------------------------------------------------
+// World / map
+// ---------------------------------------------------------------------------
+// The game simulates in fixed "world units", independent of screen size.
+// The renderer scales the world to fit whatever space the canvas has.
+// A grid makes tower placement (Milestone 4) simple: one tower per cell.
+export const CELL_SIZE = 40;
+export const GRID_COLS = 32;
+export const GRID_ROWS = 18;
+export const WORLD_WIDTH = CELL_SIZE * GRID_COLS; // 1280
+export const WORLD_HEIGHT = CELL_SIZE * GRID_ROWS; // 720
+
+// Path waypoints in grid cells (col, row). Enemies will walk from the first
+// point to the last. The first point is just off-screen (col -1) so enemies
+// walk in from the edge instead of popping into existence on the map.
+const PATH_CELLS: ReadonlyArray<[number, number]> = [
+  [-1, 3],
+  [6, 3],
+  [6, 13],
+  [13, 13],
+  [13, 4],
+  [20, 4],
+  [20, 14],
+  [27, 14],
+  [27, 8],
+  [30, 8],
+];
+
+/** Converts a grid cell to the world-space point at its centre. */
+export function cellCenter(col: number, row: number): Point {
+  return { x: col * CELL_SIZE + CELL_SIZE / 2, y: row * CELL_SIZE + CELL_SIZE / 2 };
+}
+
+export const PATH_WAYPOINTS: ReadonlyArray<Point> = PATH_CELLS.map(([c, r]) => cellCenter(c, r));
+
+/** The base sits on the final waypoint. */
+export const BASE_POSITION: Point = PATH_WAYPOINTS[PATH_WAYPOINTS.length - 1];
+export const BASE_RADIUS = 34;
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+// High-DPI screens can have devicePixelRatio 3+, which means 9x the pixels to
+// fill. Capping at 2 keeps text/shapes crisp while bounding the fill cost.
+export const MAX_DEVICE_PIXEL_RATIO = 2;
+
+export const COLORS = {
+  letterbox: '#05070f',
+  background: '#0b1224',
+  gridLine: 'rgba(120, 150, 255, 0.06)',
+  pathEdge: '#2b3a66',
+  pathFill: '#18223f',
+  pathCenter: 'rgba(120, 170, 255, 0.18)',
+  spawn: '#ff5d73',
+  base: '#3de0ff',
+  baseCore: '#e6fbff',
+  debugText: 'rgba(200, 215, 255, 0.7)',
+} as const;
