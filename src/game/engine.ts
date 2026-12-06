@@ -56,9 +56,13 @@ export interface SelectedTowerInfo {
   sellValue: number;
 }
 
+export type GameSpeed = 1 | 2 | 3;
+
 /** The values React needs, copied out of the engine. */
 export interface HudSnapshot {
   phase: GamePhase;
+  paused: boolean;
+  speed: GameSpeed;
   wave: number;
   totalWaves: number;
   waveLabel: string | null;
@@ -102,6 +106,11 @@ export class GameEngine {
   private selectedTowerId: number | null = null;
   private notice: string | null = null;
   private noticeUntil = 0;
+
+  // Time controls. Like interaction state, these belong to the engine, not
+  // the simulation: the simulation only ever sees fixed dt steps.
+  private paused = false;
+  private speed: GameSpeed = 1;
 
   // Simple FPS counter: count rendered frames over a half-second window.
   private fps = 0;
@@ -175,6 +184,45 @@ export class GameEngine {
   // ---- Commands from the UI ------------------------------------------------
   // React never edits game state directly; it calls these methods. Each one
   // validates the request against the current state.
+
+  isGameOver(): boolean {
+    return isGameOver(this.state);
+  }
+
+  togglePause(): void {
+    if (isGameOver(this.state)) return;
+    this.paused = !this.paused;
+    this.applyTimeScale();
+    this.publishHud(true);
+  }
+
+  setSpeed(speed: GameSpeed): void {
+    this.speed = speed;
+    this.applyTimeScale();
+    this.publishHud(true);
+  }
+
+  /** Keyboard shortcut: 1x -> 2x -> 3x -> 1x. */
+  cycleSpeed(): void {
+    this.setSpeed(this.speed === 3 ? 1 : ((this.speed + 1) as GameSpeed));
+  }
+
+  /**
+   * Starts a brand-new game. All simulation state lives in one object built
+   * by createInitialState(), so replacing that object resets everything:
+   * enemies, towers, projectiles, credits, waves, ids. The loop itself keeps
+   * running untouched, so restart can never create a second loop.
+   */
+  restart(): void {
+    this.state = createInitialState();
+    this.placingType = null;
+    this.selectedTowerId = null;
+    this.notice = null;
+    this.paused = false;
+    this.speed = 1;
+    this.applyTimeScale();
+    this.publishHud(true);
+  }
 
   /** "Start next wave now" button. Ignored unless we are in the build phase. */
   startNextWave(): void {
@@ -275,6 +323,11 @@ export class GameEngine {
     updateWaves(s, dt); // 6. ...so the wave system sees an accurate count
   }
 
+  /** Pause is simply "game time runs at speed 0". */
+  private applyTimeScale(): void {
+    this.loop.setTimeScale(this.paused ? 0 : this.speed);
+  }
+
   private render(alpha: number): void {
     renderFrame(this.ctx, this.viewport, this.state, alpha, this.buildRenderUi(), { fps: this.fps });
   }
@@ -333,6 +386,8 @@ export class GameEngine {
     const s = this.state;
     const next: HudSnapshot = {
       phase: s.phase,
+      paused: this.paused,
+      speed: this.speed,
       wave: s.wave,
       totalWaves: TOTAL_WAVES,
       waveLabel: s.currentWave?.label ?? null,

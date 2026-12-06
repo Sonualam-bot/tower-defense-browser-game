@@ -46,3 +46,48 @@ describe('consumeFrameTime (fixed timestep accumulator)', () => {
     expect(r.accumulatorMs).toBeLessThan(SIM_STEP_MS);
   });
 });
+
+describe('consumeFrameTime with a time scale (speed / pause)', () => {
+  it('runs 2x and 3x as many fixed steps at 2x and 3x speed', () => {
+    let acc = 0;
+    let steps2 = 0;
+    let steps3 = 0;
+    let acc3 = 0;
+    for (let i = 0; i < 60; i++) {
+      const r2 = consumeFrameTime(acc, 1000 / 60, 2);
+      acc = r2.accumulatorMs;
+      steps2 += r2.steps;
+      const r3 = consumeFrameTime(acc3, 1000 / 60, 3);
+      acc3 = r3.accumulatorMs;
+      steps3 += r3.steps;
+    }
+    expect(Math.abs(steps2 - 120)).toBeLessThanOrEqual(1);
+    expect(Math.abs(steps3 - 180)).toBeLessThanOrEqual(1);
+  });
+
+  it('pausing (scale 0) runs no steps and freezes the leftover time', () => {
+    const r = consumeFrameTime(5, 1000 / 60, 0);
+    expect(r).toEqual({ steps: 0, accumulatorMs: 5 });
+  });
+
+  it('3x speed is still refresh-rate independent', () => {
+    const run = (hz: number) => {
+      let acc = 0;
+      let total = 0;
+      for (let i = 0; i < hz * 10; i++) {
+        const r = consumeFrameTime(acc, 1000 / hz, 3);
+        acc = r.accumulatorMs;
+        total += r.steps;
+      }
+      return total;
+    };
+    for (const steps of [run(30), run(60), run(144)]) {
+      expect(Math.abs(steps - 1800)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('clamps the real frame time before scaling (a stall at 3x is still bounded)', () => {
+    const r = consumeFrameTime(0, 10_000, 3);
+    expect(r.steps).toBeLessThanOrEqual(MAX_STEPS_PER_FRAME);
+  });
+});

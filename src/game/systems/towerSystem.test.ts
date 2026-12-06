@@ -224,6 +224,17 @@ describe('projectiles and attack types', () => {
     expect(bystander.health).toBeLessThan(bystander.maxHealth);
   });
 
+  it('selling a tower mid-shot: the projectile still lands, the tower is gone', () => {
+    const state = createInitialState();
+    placeTower(state, 'pulse', 3, 4);
+    const e = enemyAt(state, 240, 180);
+    updateTowers(state, dt); // shot fired
+    sellTower(state, state.towers[0].id);
+    for (let i = 0; i < 30; i++) moveProjectiles(state, dt);
+    expect(state.towers).toHaveLength(0);
+    expect(e.health).toBeLessThan(e.maxHealth); // projectile carries its own damage
+  });
+
   it('tesla chains to distinct nearby enemies with falling damage', () => {
     const state = createInitialState();
     placeTower(state, 'tesla', 3, 4); // (140, 180), 3 targets, jump range 85

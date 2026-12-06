@@ -113,7 +113,7 @@ try {
 
     const text = async (id) => (await page.getByTestId(id).innerText()).trim();
     const num = async (id) => Number((await text(id)).replace(/[^0-9]/g, ''));
-    const startButton = page.getByRole('button', { name: /start wave/i });
+    const startButton = page.getByTestId('start-wave');
 
     check('[game] base starts at full health', (await text('base-health')).endsWith('20 / 20'), await text('base-health'));
     check('[game] starts with 150 credits', (await num('credits')) === 150, await text('credits'));
@@ -182,10 +182,18 @@ try {
     await page.clock.runFor(150);
     check('[towers] Escape deselects the selected tower', !(await page.getByTestId('selected-panel').isVisible()));
 
-    // Fight wave 1 with two Pulse towers.
+    // Fight wave 1 with two Pulse towers. Record where the controls sit before
+    // and after the button label changes: nothing may move.
+    const controlsLayout = () => page.evaluate(() =>
+      [...document.querySelectorAll('.game-controls > button, .game-controls > .segmented')]
+        .map((el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.x)}:${Math.round(r.width)}`; }).join(' '));
+    const layoutBefore = await controlsLayout();
     await startButton.click();
     await page.clock.runFor(200);
-    check('[game] "Start wave" button starts wave 1', (await text('wave')).includes('1 / 50') && (await startButton.isDisabled()), await text('wave-status'));
+    const layoutAfter = await controlsLayout();
+    check('[ui] controls do not shift when the wave starts', layoutBefore === layoutAfter, `${layoutBefore}  vs  ${layoutAfter}`);
+    check('[game] "Start wave" button starts wave 1', (await text('wave')).includes('1 / 50') && (await startButton.isDisabled()), await startButton.innerText());
+    check('[ui] wave button reads "Wave 1 in progress" during the wave', (await startButton.innerText()) === 'Wave 1 in progress', await startButton.innerText());
     await page.clock.runFor(6000);
     await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/combat.png` : 'smoke-combat.png' });
     // Advance in 1 s slices and stop as soon as wave 1 is cleared. A fixed
@@ -201,6 +209,109 @@ try {
       `${await text('credits')}, ${await text('score')}, ${await text('wave-status')}`);
 
     check('[game] no page errors', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  // ---- Milestone 5: controls and game states (fake clock) ----------------
+  {
+    const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    await context.clock.install();
+    await context.addInitScript(rafTracker); // wraps the fake rAF
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(url, { waitUntil: 'load' });
+    await page.clock.runFor(200);
+
+    const text = async (id) => (await page.getByTestId(id).innerText()).trim();
+    const num = async (id) => Number((await text(id)).replace(/[^0-9]/g, ''));
+    const countdown = async () => Number((await text('wave-status')).match(/in (\d+)s/)?.[1] ?? NaN);
+    const clickCell = async (col, row) => {
+      const pt = await page.evaluate(([c, r]) => {
+        const rect = document.querySelector('canvas').getBoundingClientRect();
+        const s = Math.min(rect.width / 1280, rect.height / 720);
+        return { x: rect.left + (rect.width - 1280 * s) / 2 + (c * 40 + 20) * s, y: rect.top + (rect.height - 720 * s) / 2 + (r * 40 + 20) * s };
+      }, [col, row]);
+      await page.mouse.click(pt.x, pt.y);
+      await page.clock.runFor(150);
+    };
+
+    // Pause during the build countdown: game time stops, rendering continues.
+    await page.keyboard.press('Space');
+    await page.clock.runFor(5000);
+    check('[controls] Space pauses: countdown frozen, banner shown',
+      (await countdown()) === 15 && (await page.getByTestId('paused-banner').isVisible()), await text('wave-status'));
+    await page.keyboard.press('Space');
+    await page.clock.runFor(3000);
+    check('[controls] Space resumes: countdown continues', (await countdown()) === 12, await text('wave-status'));
+
+    // 3x speed: 2 real seconds = 6 game seconds.
+    await page.getByTestId('speed-3').click();
+    await page.clock.runFor(2000);
+    check('[controls] 3x speed runs the countdown 3x faster', [5, 6].includes(await countdown()), await text('wave-status'));
+    await page.keyboard.press('f'); // 3x -> 1x
+    await page.clock.runFor(100);
+    check('[controls] F cycles speed (3x -> 1x)', await page.getByTestId('speed-1').getAttribute('aria-pressed') === 'true');
+
+    // Keyboard placement + Space must not "click" a focused button.
+    await page.keyboard.press('1');
+    await clickCell(3, 4);
+    await clickCell(3, 4); // select it
+    const creditsBefore = await num('credits');
+    await page.getByTestId('upgrade').focus();
+    await page.keyboard.press('Space');
+    await page.clock.runFor(150);
+    check('[controls] Space with Upgrade focused pauses and does NOT upgrade',
+      (await page.getByTestId('paused-banner').isVisible()) && (await num('credits')) === creditsBefore,
+      `credits ${creditsBefore} -> ${await num('credits')}`);
+    await page.keyboard.press('Space');
+
+    // Pause during a wave: enemies and score freeze.
+    await page.keyboard.press('n');
+    await page.clock.runFor(3000);
+    check('[controls] N starts the next wave', (await text('start-wave')) === 'Wave 1 in progress', await text('start-wave'));
+    await page.getByTestId('pause').click();
+    await page.clock.runFor(100);
+    const frozen = `${await text('enemy-count')}|${await text('score')}|${await text('credits')}`;
+    await page.clock.runFor(5000);
+    const later = `${await text('enemy-count')}|${await text('score')}|${await text('credits')}`;
+    check('[controls] pausing mid-wave freezes the simulation', frozen === later, `${frozen} vs ${later}`);
+    await page.getByTestId('pause').click();
+
+    // Restart mid-game needs confirmation, then resets everything.
+    await page.getByTestId('restart').click();
+    await page.clock.runFor(100);
+    check('[controls] Restart asks for confirmation mid-game', await page.getByTestId('confirm-restart').isVisible());
+    await page.getByTestId('confirm-restart').click();
+    await page.clock.runFor(200);
+    await clickCell(3, 4); // was a tower before restart
+    check('[controls] restart resets credits, wave and towers',
+      (await num('credits')) === 150 && (await text('wave')).includes('—') &&
+        !(await page.getByTestId('selected-panel').isVisible()) && (await countdown()) === 15,
+      `${await text('credits')}, ${await text('wave')}, ${await text('wave-status')}`);
+
+    // Defeat: no towers, 3x speed, keep calling waves.
+    await page.getByTestId('speed-3').click();
+    for (let i = 0; i < 400 && !(await page.getByTestId('game-over').isVisible()); i++) {
+      await page.keyboard.press('n');
+      await page.clock.runFor(1000);
+    }
+    const overlay = (await page.getByTestId('game-over').innerText()).replace(/\s+/g, ' ');
+    check('[states] defeat shows the game-over overlay', /Base destroyed/.test(overlay), overlay);
+    check('[states] pause and speed are disabled after game over',
+      (await page.getByTestId('pause').isDisabled()) && (await page.getByTestId('speed-2').isDisabled()));
+    await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/gameover.png` : 'smoke-gameover.png' });
+
+    await page.keyboard.press('Enter'); // Play again is auto-focused
+    await page.clock.runFor(300);
+    check('[states] Play again (Enter) starts a fresh game at 1x',
+      !(await page.getByTestId('game-over').isVisible()) && (await num('credits')) === 150 &&
+        (await text('base-health')).endsWith('20 / 20') &&
+        (await page.getByTestId('speed-1').getAttribute('aria-pressed')) === 'true',
+      `${await text('credits')}, ${await text('base-health')}`);
+    const pending = await page.evaluate(() => window.__pendingRafCount());
+    check('[states] still exactly one animation loop after restarts', pending === 1, `pending rAF = ${pending}`);
+    check('[states] no page errors', errors.length === 0, errors.join(' | '));
     await context.close();
   }
 } finally {

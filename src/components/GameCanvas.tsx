@@ -49,19 +49,10 @@ export function GameCanvas({ engineRef, onHudUpdate }: GameCanvasProps) {
 
     engine.start();
 
-    // Escape backs out of placement mode (or clears the selection). Listen on
-    // window so it works wherever focus is, and remove it on cleanup like
-    // everything else this effect sets up.
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') engine.cancelAction();
-    }
-    window.addEventListener('keydown', handleKeyDown);
-
     // Cleanup runs on unmount. In development, React StrictMode mounts,
     // unmounts and remounts every component on purpose. If this cleanup were
     // missing we would end up with TWO loops drawing to the same canvas.
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
       observer.disconnect();
       engine.dispose();
       engineRef.current = null;

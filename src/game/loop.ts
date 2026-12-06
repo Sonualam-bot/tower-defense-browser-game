@@ -38,13 +38,19 @@ export interface FrameTimeResult {
 /**
  * Pure function holding the accumulator maths. Kept separate from
  * requestAnimationFrame so it can be unit-tested without a browser.
+ *
+ * @param timeScale game seconds per real second: 1, 2 or 3 for game speed,
+ *                  0 while paused. Faster speed means MORE fixed steps per
+ *                  frame, never bigger steps, so the simulation behaves the
+ *                  same at every speed.
  */
-export function consumeFrameTime(accumulatorMs: number, frameMs: number): FrameTimeResult {
-  // Clamp: negative deltas can happen (rAF timestamp slightly earlier than our
-  // start time) and huge deltas happen after tab stalls.
+export function consumeFrameTime(accumulatorMs: number, frameMs: number, timeScale = 1): FrameTimeResult {
+  // Clamp the REAL frame time first: negative deltas can happen (rAF
+  // timestamp slightly earlier than our start time) and huge deltas happen
+  // after tab stalls. Then scale it into game time.
   const clampedFrameMs = Math.min(Math.max(frameMs, 0), MAX_FRAME_MS);
 
-  let accumulated = accumulatorMs + clampedFrameMs;
+  let accumulated = accumulatorMs + clampedFrameMs * timeScale;
   let steps = Math.floor(accumulated / SIM_STEP_MS);
   accumulated -= steps * SIM_STEP_MS;
 
@@ -59,6 +65,8 @@ export interface GameLoop {
   start(): void;
   stop(): void;
   isRunning(): boolean;
+  /** 0 = paused, 1 = normal, 2/3 = fast forward. Rendering continues regardless. */
+  setTimeScale(scale: number): void;
 }
 
 /**
@@ -76,12 +84,13 @@ export function createLoop(
   let frameId: number | null = null;
   let lastTime = 0;
   let accumulatorMs = 0;
+  let timeScale = 1;
 
   function frame(now: number): void {
     const frameMs = now - lastTime;
     lastTime = now;
 
-    const result = consumeFrameTime(accumulatorMs, frameMs);
+    const result = consumeFrameTime(accumulatorMs, frameMs, timeScale);
     accumulatorMs = result.accumulatorMs;
 
     for (let i = 0; i < result.steps; i++) {
@@ -114,6 +123,9 @@ export function createLoop(
     },
     isRunning() {
       return frameId !== null;
+    },
+    setTimeScale(scale: number) {
+      timeScale = scale;
     },
   };
 }
