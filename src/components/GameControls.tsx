@@ -27,13 +27,18 @@ export function GameControls({ snapshot, onStartWave, onTogglePause, onSetSpeed,
   let waveButtonLabel: string;
   let status: string;
   switch (phase) {
+    case 'wave':
+      if (snapshot.benchmarkScenario) {
+        waveButtonLabel = 'Benchmark scenario';
+        status = '';
+        break;
+      }
+      waveButtonLabel = `Wave ${wave} in progress`;
+      status = waveLabel ? `${waveLabel} wave` : ''; // themed waves get a callout
+      break;
     case 'build':
       waveButtonLabel = `Start wave ${wave + 1} now`;
       status = `Wave ${wave + 1} begins in ${buildSecondsLeft}s`;
-      break;
-    case 'wave':
-      waveButtonLabel = `Wave ${wave} in progress`;
-      status = waveLabel ? `${waveLabel} wave` : ''; // themed waves get a callout
       break;
     case 'victory':
       waveButtonLabel = 'All waves cleared';

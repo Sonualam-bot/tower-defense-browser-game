@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "smoke": "node scripts/smoke-test.mjs",
-    "balance": "BALANCE_REPORT=1 vitest run src/game/balance --silent=false"
+    "balance": "BALANCE_REPORT=1 vitest run src/game/balance --silent=false",
+    "bench": "npm run build && node scripts/benchmark.mjs",
+    "raster-probe": "npm run build && node scripts/raster-probe.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

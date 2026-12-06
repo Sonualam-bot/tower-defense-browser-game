@@ -339,6 +339,56 @@ try {
     check('[states] no page errors', errors.length === 0, errors.join(' | '));
     await context.close();
   }
+
+  // ---- Milestone 7: benchmark mode (fake clock: a "10 s" run takes ms) ---
+  {
+    const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+    await context.clock.install();
+    await context.addInitScript(rafTracker); // wraps the fake rAF
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForSelector('.game-controls button');
+    check('[bench] no benchmark panel without ?bench', (await page.getByTestId('perf-panel').count()) === 0);
+
+    await page.goto(`${url}?bench`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-testid=perf-panel]');
+    await page.locator('.perf-presets button').nth(0).click(); // 500/20/100
+    const fields = page.locator('.perf-field input');
+    await fields.nth(4).fill('1'); // warm-up s
+    await fields.nth(5).fill('2'); // measure s
+    await fields.nth(6).fill('2'); // runs
+    await page.getByTestId('perf-run').click();
+    await page.clock.runFor(1500);
+    const mid = await page.getByTestId('perf-status').textContent();
+    check('[bench] run progresses through warm-up/recording', /Run 1\/2: (warming up|recording)/.test(mid), mid);
+    check('[bench] stress scenario is loaded with exact counts',
+      /500 \/ 20/.test(await page.getByTestId('perf-live').textContent()) && (await page.getByTestId('credits').textContent()).includes('∞'));
+    await page.clock.runFor(6000);
+    const status = await page.getByTestId('perf-status').textContent();
+    const rows = await page.locator('[data-testid=perf-results] tbody tr').allTextContents();
+    check('[bench] two repetitions recorded, each with the requested counts',
+      status === 'Done.' && rows.length === 2 && rows.every((r) => r.includes('500/20/100')), `${status} ${rows.join(' | ')}`);
+    check('[bench] median run is highlighted', (await page.locator('.perf-median').count()) === 1);
+
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('perf-export').click()]);
+    const { readFileSync } = await import('node:fs');
+    const exported = JSON.parse(readFileSync(await download.path(), 'utf8'));
+    check('[bench] Export JSON contains both runs with metrics and environment',
+      exported.length === 2 && exported.every((r) => r.frames > 0 && r.frame.p95 > 0 && r.environment.browser && r.scenario.seed === 12345),
+      `${exported.length} runs, frames ${exported.map((r) => r.frames).join('/')}`);
+
+    await page.getByRole('button', { name: 'Restart' }).click();
+    await page.getByTestId('confirm-restart').click();
+    await page.clock.runFor(300);
+    check('[bench] Restart leaves the stress scenario for a normal game',
+      (await page.getByTestId('credits').textContent()).includes('150'), await page.getByTestId('credits').textContent());
+    const pending = await page.evaluate(() => window.__pendingRafCount());
+    check('[bench] still exactly one animation loop', pending === 1, `pending rAF = ${pending}`);
+    check('[bench] no page errors', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

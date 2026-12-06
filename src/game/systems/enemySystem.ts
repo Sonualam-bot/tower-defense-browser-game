@@ -89,6 +89,16 @@ export function moveEnemies(state: GameState, dt: number): void {
 
 /** The enemy reached the base: hurt the base and take the enemy off the board. */
 function leakEnemy(state: GameState, enemy: Enemy): void {
+  if (state.stress) {
+    // Benchmark mode: keep the enemy count constant by sending it back to
+    // the start instead of removing it.
+    const start = PATH_WAYPOINTS[0];
+    enemy.x = enemy.prevX = start.x;
+    enemy.y = enemy.prevY = start.y;
+    enemy.pathIndex = 1;
+    enemy.distanceTraveled = 0;
+    return;
+  }
   state.baseHealth = Math.max(0, state.baseHealth - enemy.baseDamage);
   state.baseHitFlash = BASE_HIT_FLASH_TIME;
   enemy.active = false;

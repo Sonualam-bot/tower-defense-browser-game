@@ -61,6 +61,14 @@ export function consumeFrameTime(accumulatorMs: number, frameMs: number, timeSca
   return { steps, accumulatorMs: accumulated };
 }
 
+/** Per-frame timing, reported after every frame (used by the benchmark tools). */
+export interface FrameTiming {
+  intervalMs: number;
+  updateMs: number;
+  renderMs: number;
+  steps: number;
+}
+
 export interface GameLoop {
   start(): void;
   stop(): void;
@@ -74,10 +82,12 @@ export interface GameLoop {
  *
  * @param update called 0..N times per frame, always with the same fixed dt
  * @param render called exactly once per animation frame, with `alpha`
+ * @param onFrameTiming optional: receives how long the frame's work took
  */
 export function createLoop(
   update: (dtSeconds: number) => void,
   render: (alpha: number) => void,
+  onFrameTiming?: (timing: FrameTiming) => void,
 ): GameLoop {
   // null means "not running". Keeping the id lets stop() cancel the pending
   // frame. That is the key to never leaking a second loop.
@@ -93,9 +103,11 @@ export function createLoop(
     const result = consumeFrameTime(accumulatorMs, frameMs, timeScale);
     accumulatorMs = result.accumulatorMs;
 
+    const workStart = performance.now();
     for (let i = 0; i < result.steps; i++) {
       update(SIM_STEP_SECONDS);
     }
+    const updateEnd = performance.now();
 
     // alpha (0..1) = how far we are between the last simulation step and the
     // next one. The renderer uses it to draw entities between their previous
@@ -103,6 +115,16 @@ export function createLoop(
     // half of the frames would show no movement at all, which looks like
     // stutter.
     render(accumulatorMs / SIM_STEP_MS);
+
+    // Three performance.now() calls per frame: negligible cost. The
+    // interval uses the raw (unclamped) frame time: a 500 ms stall must
+    // show up as 500 ms in the statistics.
+    onFrameTiming?.({
+      intervalMs: frameMs,
+      updateMs: updateEnd - workStart,
+      renderMs: performance.now() - updateEnd,
+      steps: result.steps,
+    });
 
     // Schedule the next frame *after* this one finished.
     frameId = requestAnimationFrame(frame);

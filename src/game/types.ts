@@ -124,6 +124,14 @@ export interface WaveDefinition {
   spawns: SpawnEntry[];
 }
 
+/** Settings of a benchmark stress scenario (see performance/stressTest.ts). */
+export interface StressSettings {
+  enemies: number;
+  towers: number;
+  projectiles: number;
+  seed: number;
+}
+
 /**
  * Everything the simulation knows about the current game. The engine owns a
  * single instance of this; React never holds a copy of it.
@@ -156,4 +164,9 @@ export interface GameState {
   spawnTimer: number;
   /** Counter used to hand out unique entity ids. */
   nextEntityId: number;
+  /**
+   * Set only in benchmark stress mode: enemies loop instead of leaking and
+   * projectiles are topped up to a fixed count. null in a normal game.
+   */
+  stress: (StressSettings & { rng: { state: number } }) | null;
 }

@@ -599,3 +599,98 @@ button.secondary {
   clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
   transform: scale(1.15);
 }
+
+/* ---------- Benchmark mode (?bench) ---------- */
+.app-bench {
+  grid-template-columns: 220px minmax(0, 1fr) 340px;
+}
+
+.perf-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  max-height: calc(100dvh - 140px);
+  font-size: 0.85rem;
+}
+
+.perf-live dd,
+.perf-env dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.perf-presets,
+.perf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.perf-presets button,
+.perf-actions button {
+  padding: 5px 9px;
+  font-size: 0.8rem;
+}
+
+.perf-grid {
+  display: grid;
+  /* minmax(0, ...) lets inputs shrink below their intrinsic width */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.perf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.perf-field input {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--text);
+  background: #141f40;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  min-width: 0;
+}
+
+.perf-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+}
+
+.perf-table th,
+.perf-table td {
+  text-align: right;
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.perf-table th:first-child,
+.perf-table td:first-child {
+  text-align: left;
+}
+
+.perf-median td {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.perf-note,
+.perf-status {
+  font-size: 0.75rem;
+}
+
+@media (max-width: 1200px) {
+  .app-bench {
+    grid-template-columns: 190px minmax(0, 1fr) 300px;
+  }
+}

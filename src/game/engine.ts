@@ -11,7 +11,11 @@
 // unmounts. Nothing else is needed to manage its lifecycle.
 
 import { MAX_DEVICE_PIXEL_RATIO, MAX_TOWER_LEVEL, TOTAL_WAVES, TOWER_TYPES } from './config';
-import { createLoop, type GameLoop } from './loop';
+import { createLoop, type FrameTiming, type GameLoop } from './loop';
+import { BenchmarkRunner, type BenchmarkConfig, type BenchmarkResult, type BenchmarkStatus } from './performance/benchmark';
+import { collectEnvironment, heapUsedMb, type EnvironmentInfo } from './performance/environment';
+import { FrameRing, summarize } from './performance/metrics';
+import { createStressState } from './performance/stressTest';
 import { worldToCell } from './map';
 import {
   computeViewport,
@@ -34,7 +38,7 @@ import {
   type PlacementResult,
 } from './systems/towerSystem';
 import { isGameOver, startNextWave } from './systems/waveSystem';
-import type { EnemyType, GamePhase, GameState, Point, TowerType } from './types';
+import type { EnemyType, GamePhase, GameState, Point, StressSettings, TowerType } from './types';
 import { WAVES } from './waves';
 
 /** What the upgrade panel shows about the selected tower. */
@@ -64,6 +68,28 @@ export interface WavePreview {
   counts: Record<EnemyType, number>;
 }
 
+/** Live performance readout for the benchmark panel (only with ?bench). */
+export interface PerfSnapshot {
+  /** Over the last ~240 frames. */
+  fps: number;
+  frameAvgMs: number;
+  frameP95Ms: number;
+  over33Pct: number;
+  updateAvgMs: number;
+  renderAvgMs: number;
+  stepsPerFrame: number;
+  entities: { enemies: number; towers: number; projectiles: number; effects: number };
+  heapMb: number | null;
+  status: BenchmarkStatus;
+  results: BenchmarkResult[];
+  environment: EnvironmentInfo;
+}
+
+export interface EngineOptions {
+  /** Publish PerfSnapshot data for the benchmark panel. */
+  perfReporting?: boolean;
+}
+
 /** The values React needs, copied out of the engine. */
 export interface HudSnapshot {
   phase: GamePhase;
@@ -86,7 +112,14 @@ export interface HudSnapshot {
   notice: string | null;
   /** The next wave to come (null after the last one has started). */
   nextWave: WavePreview | null;
+  /** True while a benchmark stress scenario is loaded. */
+  benchmarkScenario: boolean;
+  /** Only when perfReporting is enabled. */
+  perf: PerfSnapshot | null;
 }
+
+/** The perf readout is recomputed at most this often (it sorts 240 numbers). */
+const PERF_INTERVAL_MS = 500;
 
 /** React re-renders at most this often, however fast the game runs. */
 const HUD_INTERVAL_MS = 100;
@@ -128,7 +161,18 @@ export class GameEngine {
   private lastHudJson = '';
   private lastHudTime = 0;
 
-  constructor(canvas: HTMLCanvasElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
+  // Performance instrumentation (Milestone 7).
+  private readonly perfReporting: boolean;
+  private readonly frames = new FrameRing(240);
+  private readonly benchmark: BenchmarkRunner;
+  private perfCache: PerfSnapshot | null = null;
+  private perfCacheTime = 0;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    onHudUpdate: (snapshot: HudSnapshot) => void,
+    options: EngineOptions = {},
+  ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D context is not available');
 
@@ -137,14 +181,36 @@ export class GameEngine {
     this.onHudUpdate = onHudUpdate;
     this.state = createInitialState();
     this.viewport = computeViewport(canvas.clientWidth || 1, canvas.clientHeight || 1, 1);
+    this.perfReporting = options.perfReporting ?? false;
+    this.benchmark = new BenchmarkRunner({
+      loadScenario: (settings) => this.loadStressScenario(settings),
+      simTime: () => this.state.time,
+      counts: () => ({
+        enemies: this.state.enemies.length,
+        towers: this.state.towers.length,
+        projectiles: this.state.projectiles.length,
+      }),
+      heapMb: heapUsedMb,
+      environment: () => collectEnvironment(this.canvas),
+    });
     this.loop = createLoop(
       (dt) => this.update(dt),
       (alpha) => {
         this.countFrame(); // count only loop frames, not resize redraws
         this.render(alpha);
-        this.publishHud();
       },
+      (timing) => this.afterFrame(timing),
     );
+  }
+
+  /**
+   * Runs after each frame, outside the timed update/render sections, so the
+   * HUD and measurement bookkeeping never inflate the numbers being measured.
+   */
+  private afterFrame(timing: FrameTiming): void {
+    this.frames.push(timing);
+    this.benchmark.onFrame(timing, performance.now());
+    this.publishHud();
   }
 
   start(): void {
@@ -222,6 +288,7 @@ export class GameEngine {
    * running untouched, so restart can never create a second loop.
    */
   restart(): void {
+    this.benchmark.stop(); // restart resets benchmark state too
     this.state = createInitialState();
     this.placingType = null;
     this.selectedTowerId = null;
@@ -229,6 +296,35 @@ export class GameEngine {
     this.paused = false;
     this.speed = 1;
     this.applyTimeScale();
+    this.publishHud(true);
+  }
+
+  // ---- Benchmark commands (Milestone 7) -----------------------------------
+
+  /** Replaces the game with a seeded stress scenario (same code paths as a real game). */
+  loadStressScenario(settings: StressSettings): void {
+    this.state = createStressState(settings);
+    this.placingType = null;
+    this.selectedTowerId = null;
+    this.paused = false;
+    this.speed = 1; // benchmarks always run at 1x
+    this.applyTimeScale();
+    this.publishHud(true);
+  }
+
+  startBenchmark(config: BenchmarkConfig): void {
+    this.benchmark.start(config);
+    this.publishHud(true);
+  }
+
+  stopBenchmark(): void {
+    this.benchmark.stop();
+    this.publishHud(true);
+  }
+
+  clearBenchmarkResults(): void {
+    this.benchmark.clearResults();
+    this.perfCache = null;
     this.publishHud(true);
   }
 
@@ -411,11 +507,50 @@ export class GameEngine {
       selected: this.selectedInfo(),
       notice: this.notice,
       nextWave: this.nextWavePreview(),
+      benchmarkScenario: s.stress !== null,
+      perf: this.perfReporting ? this.perfSnapshot(now) : null,
     };
     const json = JSON.stringify(next);
     if (!force && json === this.lastHudJson) return;
     this.lastHudJson = json;
     this.onHudUpdate(next);
+  }
+
+  /**
+   * Live statistics over the last ~240 frames. Cached for PERF_INTERVAL_MS
+   * so React gets a calm readout and we don't sort every frame.
+   */
+  private perfSnapshot(now: number): PerfSnapshot {
+    if (this.perfCache && now - this.perfCacheTime < PERF_INTERVAL_MS) {
+      // Keep the cache, but always show the runner's current phase/results.
+      return { ...this.perfCache, status: this.benchmark.status(now), results: [...this.benchmark.results] };
+    }
+    const n = this.frames.count;
+    const frame = summarize(this.frames.interval, n);
+    const round = (v: number) => Math.round(v * 100) / 100;
+    let steps = 0;
+    for (let i = 0; i < n; i++) steps += this.frames.steps[i];
+    this.perfCache = {
+      fps: frame.avg > 0 ? Math.round(1000 / frame.avg) : 0,
+      frameAvgMs: round(frame.avg),
+      frameP95Ms: round(frame.p95),
+      over33Pct: round(frame.over33Pct),
+      updateAvgMs: round(summarize(this.frames.update, n).avg),
+      renderAvgMs: round(summarize(this.frames.render, n).avg),
+      stepsPerFrame: n ? round(steps / n) : 0,
+      entities: {
+        enemies: this.state.enemies.length,
+        towers: this.state.towers.length,
+        projectiles: this.state.projectiles.length,
+        effects: this.state.effects.length,
+      },
+      heapMb: heapUsedMb(),
+      status: this.benchmark.status(now),
+      results: [...this.benchmark.results],
+      environment: collectEnvironment(this.canvas),
+    };
+    this.perfCacheTime = now;
+    return this.perfCache;
   }
 
   private countFrame(): void {

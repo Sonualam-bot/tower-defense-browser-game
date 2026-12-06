@@ -13,6 +13,7 @@ export function createInitialState(): GameState {
     projectiles: [],
     effects: [],
     nextEntityId: 1,
+    stress: null,
 
     credits: STARTING_CREDITS,
     score: 0,

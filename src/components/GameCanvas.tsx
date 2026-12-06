@@ -9,6 +9,8 @@ interface GameCanvasProps {
   engineRef: RefObject<GameEngine | null>;
   /** Receives throttled HUD snapshots from the engine (about 10 per second at most). */
   onHudUpdate: (snapshot: HudSnapshot) => void;
+  /** Benchmark mode: include live performance data in snapshots. */
+  perfReporting?: boolean;
 }
 
 /**
@@ -17,7 +19,7 @@ interface GameCanvasProps {
  * React renders this component once; the canvas pixels are then driven
  * entirely by the engine's loop. No React state changes per frame.
  */
-export function GameCanvas({ engineRef, onHudUpdate }: GameCanvasProps) {
+export function GameCanvas({ engineRef, onHudUpdate, perfReporting = false }: GameCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -34,7 +36,7 @@ export function GameCanvas({ engineRef, onHudUpdate }: GameCanvasProps) {
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
 
-    const engine = new GameEngine(canvas, (snapshot) => onHudUpdateRef.current(snapshot));
+    const engine = new GameEngine(canvas, (snapshot) => onHudUpdateRef.current(snapshot), { perfReporting });
     engineRef.current = engine;
 
     // Watch the *container* (sized by CSS layout), not the window. This also
@@ -59,7 +61,7 @@ export function GameCanvas({ engineRef, onHudUpdate }: GameCanvasProps) {
     };
     // engineRef is a stable ref object from the parent; listing it satisfies
     // the hooks rule without ever re-running this effect.
-  }, [engineRef]);
+  }, [engineRef, perfReporting]);
 
   // Pointer handlers for the whole battlefield. We only convert to
   // canvas-relative CSS pixels here; the engine converts to world units.

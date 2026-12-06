@@ -17,7 +17,7 @@ export function GameHUD({ snapshot }: GameHUDProps) {
         Base <strong>{`${snapshot.baseHealth} / ${snapshot.maxBaseHealth}`}</strong>
       </span>
       <span className="stat" data-testid="credits">
-        Credits <strong>{snapshot.credits}</strong>
+        Credits <strong>{snapshot.benchmarkScenario ? '∞' : snapshot.credits}</strong>
       </span>
       <span className="stat" data-testid="score">
         Score <strong>{snapshot.score}</strong>

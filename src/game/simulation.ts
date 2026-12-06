@@ -3,6 +3,7 @@
 // Used by the engine (real game), by the tests and by the balance bot, so
 // all three are guaranteed to run exactly the same rules.
 
+import { maintainStressLoad } from './performance/stressTest';
 import { moveEnemies, removeInactiveEnemies } from './systems/enemySystem';
 import { moveProjectiles, removeInactiveProjectiles, updateEffects } from './systems/projectileSystem';
 import { updateTowers } from './systems/towerSystem';
@@ -21,4 +22,5 @@ export function stepSimulation(state: GameState, dt: number): void {
   removeInactiveEnemies(state); // 5. drop this step's dead/leaked enemies...
   removeInactiveProjectiles(state);
   updateWaves(state, dt); // 6. ...so the wave system sees an accurate count
+  if (state.stress) maintainStressLoad(state); // benchmark mode only
 }
