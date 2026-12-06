@@ -16,11 +16,14 @@ describe('wave definitions', () => {
     });
   });
 
-  it('follows the plan formulas for count and health on a normal wave', () => {
+  it('follows the count formula and a growing health curve on a normal wave', () => {
     const w = buildWave(12); // not a themed wave
     expect(w.label).toBeNull();
     expect(w.spawns).toHaveLength(6 + Math.floor(2.5 * 11));
-    expect(w.healthMultiplier).toBeCloseTo(1 + 0.12 * 11);
+    // Health grows faster than linearly (tuned with the balance bots).
+    expect(buildWave(1).healthMultiplier).toBe(1);
+    const gains = [11, 21, 31, 41].map((n) => buildWave(n + 1).healthMultiplier - buildWave(n).healthMultiplier);
+    for (let i = 1; i < gains.length; i++) expect(gains[i]).toBeGreaterThan(gains[i - 1]);
   });
 
   it('introduces enemy types gradually', () => {

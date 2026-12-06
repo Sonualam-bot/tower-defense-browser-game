@@ -140,6 +140,25 @@ p {
   touch-action: none; /* later: pointer input without the page scrolling */
 }
 
+/* ---------- Medium screens: slimmer side panels ----------
+   At ~1024px the 220px panels leave the controls bar too narrow and
+   "Restart" wraps. 190px panels give the centre column enough room. */
+@media (min-width: 901px) and (max-width: 1200px) {
+  .app {
+    grid-template-columns: 190px minmax(0, 1fr) 190px;
+  }
+}
+
+/* Up to 1200px the buttons use most of the row, so the status always gets
+   its own line (always, not only when it happens to be long). */
+@media (max-width: 1200px) {
+  .wave-status {
+    flex-basis: 100%;
+    margin-left: 0;
+    text-align: right;
+  }
+}
+
 /* ---------- Narrow screens: stack everything, battlefield first ---------- */
 @media (max-width: 900px) {
   .app {
@@ -233,8 +252,20 @@ button:disabled {
   font-variant-numeric: tabular-nums; /* digits equal width: 7 vs 50 */
 }
 
+/* The status text must never change the bar's HEIGHT either: if it wrapped
+   onto a second line only sometimes (it is empty during normal waves), the
+   battlefield above would resize. So it never wraps, and an empty status
+   still occupies one line. */
 .wave-status {
   margin-left: auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wave-status:empty::before {
+  content: '\00a0'; /* non-breaking space keeps the line height */
 }
 
 .segmented {
@@ -494,4 +525,77 @@ button.secondary {
   padding: 6px 14px;
   font-size: 0.9rem;
   pointer-events: none;
+}
+
+/* ---------- Enemy legend / next wave ---------- */
+.legend {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.legend-heading {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wave-tag {
+  text-transform: none;
+  letter-spacing: 0;
+  color: #ffd166;
+  border: 1px solid #ffd16655;
+  border-radius: 4px;
+  padding: 0 6px;
+}
+
+.legend-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.legend-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.legend-trait {
+  margin-left: auto;
+  font-size: 0.8rem;
+}
+
+/* Same silhouettes as the canvas: circle, square, triangle, octagon. */
+.enemy-icon {
+  width: 14px;
+  height: 14px;
+  background: var(--enemy-color);
+  flex-shrink: 0;
+}
+.enemy-icon-scout {
+  border-radius: 50%;
+  transform: scale(0.8);
+}
+.enemy-icon-runner {
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.enemy-icon-tank {
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+  transform: scale(1.15);
 }

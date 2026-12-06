@@ -4,7 +4,7 @@
 // mutates it. No classes, no hidden state, no timers, so each one can be
 // unit-tested by building a state object and calling it.
 
-import { ENEMY_STATS, PATH_WAYPOINTS } from '../config';
+import { BASE_HIT_FLASH_TIME, ENEMY_STATS, HIT_FLASH_TIME, PATH_WAYPOINTS } from '../config';
 import type { Enemy, EnemyType, GameState } from '../types';
 
 /**
@@ -31,6 +31,7 @@ export function spawnEnemy(state: GameState, type: EnemyType, healthMultiplier =
     baseDamage: stats.baseDamage,
     reward: stats.reward,
     scoreValue: stats.scoreValue,
+    hitFlash: 0,
     active: true,
   };
   state.enemies.push(enemy);
@@ -39,8 +40,11 @@ export function spawnEnemy(state: GameState, type: EnemyType, healthMultiplier =
 
 /** Moves every enemy along the path by one fixed time step. */
 export function moveEnemies(state: GameState, dt: number): void {
+  if (state.baseHitFlash > 0) state.baseHitFlash -= dt;
+
   for (const enemy of state.enemies) {
     if (!enemy.active) continue;
+    if (enemy.hitFlash > 0) enemy.hitFlash -= dt;
 
     // Remember where we were, for render interpolation.
     enemy.prevX = enemy.x;
@@ -86,6 +90,7 @@ export function moveEnemies(state: GameState, dt: number): void {
 /** The enemy reached the base: hurt the base and take the enemy off the board. */
 function leakEnemy(state: GameState, enemy: Enemy): void {
   state.baseHealth = Math.max(0, state.baseHealth - enemy.baseDamage);
+  state.baseHitFlash = BASE_HIT_FLASH_TIME;
   enemy.active = false;
 }
 
@@ -96,6 +101,7 @@ function leakEnemy(state: GameState, enemy: Enemy): void {
 export function damageEnemy(enemy: Enemy, amount: number): boolean {
   if (!enemy.active) return false; // already dead or leaked
   enemy.health = Math.max(0, enemy.health - amount);
+  enemy.hitFlash = HIT_FLASH_TIME;
   if (enemy.health === 0) {
     enemy.active = false;
     return true;

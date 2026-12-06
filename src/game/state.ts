@@ -7,6 +7,7 @@ export function createInitialState(): GameState {
     time: 0,
     baseHealth: BASE_MAX_HEALTH,
     maxBaseHealth: BASE_MAX_HEALTH,
+    baseHitFlash: 0,
     enemies: [],
     towers: [],
     projectiles: [],

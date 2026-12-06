@@ -4,7 +4,8 @@ import { SIM_STEP_SECONDS } from '../loop';
 import { createInitialState } from '../state';
 import type { GameState } from '../types';
 import { WAVES } from '../waves';
-import { moveEnemies, removeInactiveEnemies, spawnEnemy } from './enemySystem';
+import { stepSimulation } from '../simulation';
+import { removeInactiveEnemies, spawnEnemy } from './enemySystem';
 import { moveProjectiles, removeInactiveProjectiles, updateEffects } from './projectileSystem';
 import {
   checkPlacement,
@@ -16,7 +17,7 @@ import {
   updateTowers,
   upgradeTower,
 } from './towerSystem';
-import { startNextWave, updateWaves } from './waveSystem';
+import { startNextWave } from './waveSystem';
 
 const dt = SIM_STEP_SECONDS;
 
@@ -262,15 +263,7 @@ describe('integration: towers defend the base', () => {
     placeTower(state, 'pulse', 7, 6);
     startNextWave(state);
     const enemies = WAVES[0].spawns.length;
-    for (let i = 0; i < 60 * 120 && state.phase === 'wave'; i++) {
-      moveEnemies(state, dt);
-      updateTowers(state, dt);
-      moveProjectiles(state, dt);
-      updateEffects(state, dt);
-      removeInactiveEnemies(state);
-      removeInactiveProjectiles(state);
-      updateWaves(state, dt);
-    }
+    for (let i = 0; i < 60 * 120 && state.phase === 'wave'; i++) stepSimulation(state, dt);
     expect(state.phase).toBe('build');
     expect(state.baseHealth).toBe(state.maxBaseHealth);
     expect(state.score).toBeGreaterThanOrEqual(enemies * 10); // every scout killed

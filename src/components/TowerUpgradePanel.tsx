@@ -1,4 +1,5 @@
 import type { HudSnapshot } from '../game/engine';
+import { EnemyLegend } from './EnemyLegend';
 
 interface TowerUpgradePanelProps {
   snapshot: HudSnapshot | null;
@@ -11,7 +12,12 @@ interface TowerUpgradePanelProps {
 export function TowerUpgradePanel({ snapshot, onUpgrade, onSell, onDeselect }: TowerUpgradePanelProps) {
   const t = snapshot?.selected;
   if (!snapshot || !t) {
-    return <p className="muted">Click a tower to select it.</p>;
+    return (
+      <>
+        <p className="muted">Click a tower to select it.</p>
+        <EnemyLegend nextWave={snapshot?.nextWave ?? null} />
+      </>
+    );
   }
 
   const canAfford = t.upgradeCost !== null && snapshot.credits >= t.upgradeCost;

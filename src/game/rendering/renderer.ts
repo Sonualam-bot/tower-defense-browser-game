@@ -1,6 +1,7 @@
 // Canvas drawing. The renderer only *reads* game state; it never changes it.
 
 import {
+  BASE_HIT_FLASH_TIME,
   BASE_POSITION,
   BASE_RADIUS,
   CELL_SIZE,
@@ -8,6 +9,7 @@ import {
   ENEMY_STATS,
   GRID_COLS,
   GRID_ROWS,
+  MUZZLE_FLASH_TIME,
   PATH_WAYPOINTS,
   TOWER_TYPES,
   WORLD_HEIGHT,
@@ -70,6 +72,8 @@ export interface DebugInfo {
 export interface RenderUi {
   ghost: { type: TowerType; col: number; row: number; valid: boolean } | null;
   selectedTowerId: number | null;
+  /** Tower under the mouse (not placing): gets a faint range preview. */
+  hoveredTowerId: number | null;
 }
 
 /** Draws one complete frame. Called once per animation frame by the loop. */
@@ -95,9 +99,15 @@ export function renderFrame(
   drawBackground(ctx);
   drawPath(ctx);
   drawSpawn(ctx);
-  drawBase(ctx, state.time);
+  drawBase(ctx, state);
 
-  // Range circle under everything that moves, so it never hides enemies.
+  // Range circles go under everything that moves, so they never hide enemies.
+  const hovered = state.towers.find((t) => t.id === ui.hoveredTowerId);
+  if (hovered && hovered.id !== ui.selectedTowerId) {
+    ctx.globalAlpha = 0.5;
+    drawRange(ctx, hovered.x, hovered.y, hovered.stats.range);
+    ctx.globalAlpha = 1;
+  }
   const selected = state.towers.find((t) => t.id === ui.selectedTowerId);
   if (selected) drawRange(ctx, selected.x, selected.y, selected.stats.range);
 
@@ -172,8 +182,9 @@ function drawSpawn(ctx: CanvasRenderingContext2D): void {
   ctx.fill();
 }
 
-function drawBase(ctx: CanvasRenderingContext2D, time: number): void {
+function drawBase(ctx: CanvasRenderingContext2D, state: GameState): void {
   const { x, y } = BASE_POSITION;
+  const time = state.time;
 
   // A gentle pulse driven by *simulation* time. When the loop's update step
   // runs, the base visibly breathes, which is a quick sanity check that the
@@ -199,6 +210,32 @@ function drawBase(ctx: CanvasRenderingContext2D, time: number): void {
   ctx.beginPath();
   ctx.arc(x, y, BASE_RADIUS * 0.4, 0, Math.PI * 2);
   ctx.fill();
+
+  // Health ring: a full circle at full health, shrinking clockwise from the
+  // top as the base takes damage. Readable without looking at the HUD.
+  const fraction = state.baseHealth / state.maxBaseHealth;
+  ctx.strokeStyle = healthColor(fraction);
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(x, y, BASE_RADIUS + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * fraction);
+  ctx.stroke();
+
+  // Red flash when an enemy leaks.
+  if (state.baseHitFlash > 0) {
+    ctx.globalAlpha = state.baseHitFlash / BASE_HIT_FLASH_TIME;
+    ctx.fillStyle = COLORS.baseDamaged;
+    ctx.beginPath();
+    polygon(ctx, x, y, BASE_RADIUS + 4, 6, Math.PI / 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function healthColor(fraction: number): string {
+  if (fraction > 0.6) return COLORS.healthBarHigh;
+  if (fraction > 0.3) return COLORS.healthBarMid;
+  return COLORS.healthBarLow;
 }
 
 function drawEnemies(ctx: CanvasRenderingContext2D, enemies: Enemy[], alpha: number): void {
@@ -209,7 +246,8 @@ function drawEnemies(ctx: CanvasRenderingContext2D, enemies: Enemy[], alpha: num
     const x = enemy.prevX + (enemy.x - enemy.prevX) * alpha;
     const y = enemy.prevY + (enemy.y - enemy.prevY) * alpha;
 
-    ctx.fillStyle = ENEMY_STATS[enemy.type].color;
+    // Flash white for a moment when hit: instant, cheap hit feedback.
+    ctx.fillStyle = enemy.hitFlash > 0 ? COLORS.hitFlash : ENEMY_STATS[enemy.type].color;
     ctx.strokeStyle = COLORS.enemyOutline;
     ctx.lineWidth = 2;
     drawEnemyShape(ctx, enemy, x, y);
@@ -274,7 +312,7 @@ function drawHealthBar(
   const left = centerX - width / 2;
   ctx.fillStyle = COLORS.healthBarBack;
   ctx.fillRect(left - 1, y - 1, width + 2, 5);
-  ctx.fillStyle = fraction > 0.35 ? COLORS.healthBarHigh : COLORS.healthBarLow;
+  ctx.fillStyle = healthColor(fraction);
   ctx.fillRect(left, y, width * fraction, 3);
 }
 
@@ -285,6 +323,7 @@ function drawHealthBar(
 function drawTowers(ctx: CanvasRenderingContext2D, towers: Tower[], selectedId: number | null): void {
   for (const tower of towers) {
     drawTowerBody(ctx, tower.type, tower.x, tower.y, tower.angle);
+    if (tower.muzzleFlash > 0) drawMuzzleFlash(ctx, tower);
     drawLevelPips(ctx, tower);
     if (tower.id === selectedId) {
       ctx.strokeStyle = COLORS.selection;
@@ -337,6 +376,23 @@ function drawTowerBody(ctx: CanvasRenderingContext2D, type: TowerType, x: number
       ctx.fill();
       break;
   }
+}
+
+/** A bright dot at the barrel tip (or a glow on the Tesla coil) right after firing. */
+function drawMuzzleFlash(ctx: CanvasRenderingContext2D, tower: Tower): void {
+  const life = tower.muzzleFlash / MUZZLE_FLASH_TIME;
+  ctx.globalAlpha = life;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  if (tower.type === 'tesla') {
+    ctx.arc(tower.x, tower.y, 8, 0, Math.PI * 2);
+  } else {
+    const reach = tower.type === 'cannon' ? 20 : 18;
+    const size = tower.type === 'cannon' ? 7 : 4.5;
+    ctx.arc(tower.x + Math.cos(tower.angle) * reach, tower.y + Math.sin(tower.angle) * reach, size, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.globalAlpha = 1;
 }
 
 function drawLevelPips(ctx: CanvasRenderingContext2D, tower: Tower): void {
@@ -394,16 +450,35 @@ function drawEffects(ctx: CanvasRenderingContext2D, effects: Effect[]): void {
       ctx.moveTo(e.points[0].x, e.points[0].y);
       for (let i = 1; i < e.points.length; i++) ctx.lineTo(e.points[i].x, e.points[i].y);
       ctx.stroke();
-    } else {
+    } else if (e.kind === 'explosion') {
       ctx.strokeStyle = COLORS.explosion;
       ctx.lineWidth = 3;
       ctx.beginPath();
       // The ring grows outwards to the splash radius as it fades.
       ctx.arc(e.x, e.y, e.radius * (1 - life * 0.6), 0, Math.PI * 2);
       ctx.stroke();
+    } else {
+      drawBurst(ctx, e, 1 - life);
     }
   }
   ctx.globalAlpha = 1;
+}
+
+const BURST_SHARDS = 6;
+
+/**
+ * Death burst: a few shards flying outward along fixed angles. Positions are
+ * computed from the effect's progress, so there are no per-particle objects
+ * to allocate or update: one effect = one small loop of draws.
+ */
+function drawBurst(ctx: CanvasRenderingContext2D, e: Extract<Effect, { kind: 'burst' }>, progress: number): void {
+  ctx.fillStyle = e.color;
+  const distance = e.radius + progress * 22;
+  const size = 3.5 * (1 - progress) + 1;
+  for (let i = 0; i < BURST_SHARDS; i++) {
+    const angle = (Math.PI * 2 * i) / BURST_SHARDS + e.radius; // offset varies by enemy size
+    ctx.fillRect(e.x + Math.cos(angle) * distance - size / 2, e.y + Math.sin(angle) * distance - size / 2, size, size);
+  }
 }
 
 function drawDebug(ctx: CanvasRenderingContext2D, debug: DebugInfo): void {

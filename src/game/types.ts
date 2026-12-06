@@ -35,6 +35,8 @@ export interface Enemy {
   /** Credits and score awarded when this enemy is killed (not when it leaks). */
   reward: number;
   scoreValue: number;
+  /** Seconds left of the white "just got hit" flash (visual only). */
+  hitFlash: number;
   /** False once the enemy died or leaked; it is removed at the end of the step. */
   active: boolean;
 }
@@ -66,6 +68,8 @@ export interface Tower {
   angle: number;
   /** Purchase price plus all upgrades; the sell refund is based on this. */
   totalSpent: number;
+  /** Seconds left of the muzzle flash after firing (visual only). */
+  muzzleFlash: number;
 }
 
 export interface Projectile {
@@ -92,7 +96,8 @@ export interface Projectile {
 /** Short-lived visuals created by combat (no gameplay effect). */
 export type Effect =
   | { kind: 'bolt'; points: Point[]; ttl: number; maxTtl: number }
-  | { kind: 'explosion'; x: number; y: number; radius: number; ttl: number; maxTtl: number };
+  | { kind: 'explosion'; x: number; y: number; radius: number; ttl: number; maxTtl: number }
+  | { kind: 'burst'; x: number; y: number; radius: number; color: string; ttl: number; maxTtl: number };
 
 /**
  * The game is a small state machine:
@@ -128,6 +133,8 @@ export interface GameState {
   time: number;
   baseHealth: number;
   maxBaseHealth: number;
+  /** Seconds left of the red flash after an enemy leaks (visual only). */
+  baseHitFlash: number;
   enemies: Enemy[];
   towers: Tower[];
   projectiles: Projectile[];

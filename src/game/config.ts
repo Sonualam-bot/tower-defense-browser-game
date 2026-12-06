@@ -44,6 +44,12 @@ export const BASE_RADIUS = 34;
 
 export const BASE_MAX_HEALTH = 20;
 
+// Durations (seconds of game time) for purely visual feedback.
+export const HIT_FLASH_TIME = 0.08;
+export const MUZZLE_FLASH_TIME = 0.07;
+export const BASE_HIT_FLASH_TIME = 0.4;
+export const DEATH_BURST_TIME = 0.35;
+
 // ---------------------------------------------------------------------------
 // Economy and waves
 // ---------------------------------------------------------------------------
@@ -81,10 +87,10 @@ export interface EnemyStats {
 }
 
 export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
-  scout:  { maxHealth: 40,  speed: 85,  radius: 9,  baseDamage: 1, reward: 5,  scoreValue: 10, spawnGap: 0.7, color: '#c6f36b' },
-  grunt:  { maxHealth: 90,  speed: 60,  radius: 12, baseDamage: 2, reward: 8,  scoreValue: 20, spawnGap: 0.9, color: '#ffa94d' },
-  tank:   { maxHealth: 320, speed: 38,  radius: 17, baseDamage: 5, reward: 20, scoreValue: 60, spawnGap: 1.6, color: '#b388ff' },
-  runner: { maxHealth: 55,  speed: 140, radius: 10, baseDamage: 1, reward: 7,  scoreValue: 15, spawnGap: 0.5, color: '#ff5d8f' },
+  scout:  { maxHealth: 40,  speed: 85,  radius: 9,  baseDamage: 1, reward: 3,  scoreValue: 10, spawnGap: 0.7, color: '#c6f36b' },
+  grunt:  { maxHealth: 90,  speed: 60,  radius: 12, baseDamage: 2, reward: 4,  scoreValue: 20, spawnGap: 0.9, color: '#ffa94d' },
+  tank:   { maxHealth: 320, speed: 38,  radius: 17, baseDamage: 5, reward: 10, scoreValue: 60, spawnGap: 1.6, color: '#b388ff' },
+  runner: { maxHealth: 55,  speed: 140, radius: 10, baseDamage: 1, reward: 4,  scoreValue: 15, spawnGap: 0.5, color: '#ff5d8f' },
 };
 
 // ---------------------------------------------------------------------------
@@ -130,10 +136,10 @@ export const TOWER_TYPES: Record<TowerType, TowerConfig> = {
     cost: 100,
     color: '#ffb547',
     range: 135,
-    damage: 45,
-    fireInterval: 1.5,
+    damage: 40,
+    fireInterval: 1.6,
     projectileSpeed: 300,
-    splashRadius: 60,
+    splashRadius: 50,
     chainCount: 0,
     chainRange: 0,
   },
@@ -191,7 +197,10 @@ export const COLORS = {
   enemyOutline: 'rgba(5, 8, 20, 0.85)',
   healthBarBack: 'rgba(0, 0, 0, 0.6)',
   healthBarHigh: '#5dff9b',
+  healthBarMid: '#ffd166',
   healthBarLow: '#ff5d5d',
+  hitFlash: '#ffffff',
+  baseDamaged: '#ff5d5d',
   validPlacement: 'rgba(93, 255, 155, 0.25)',
   invalidPlacement: 'rgba(255, 93, 93, 0.3)',
   rangeFill: 'rgba(120, 200, 255, 0.08)',

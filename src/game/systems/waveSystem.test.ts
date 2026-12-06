@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BUILD_TIME,
+  ENEMY_STATS,
   FIRST_BUILD_TIME,
   STARTING_CREDITS,
   TOTAL_WAVES,
@@ -11,16 +12,15 @@ import { createInitialState } from '../state';
 import type { GameState } from '../types';
 import { WAVES } from '../waves';
 import { awardKill } from './economy';
-import { damageEnemy, moveEnemies, removeInactiveEnemies } from './enemySystem';
+import { stepSimulation } from '../simulation';
+import { damageEnemy } from './enemySystem';
 import { startNextWave, updateWaves } from './waveSystem';
 
 const dt = SIM_STEP_SECONDS;
 
-/** Same order as GameEngine.update. */
+/** One real game step (same function the engine uses). */
 function step(state: GameState): void {
-  moveEnemies(state, dt);
-  removeInactiveEnemies(state);
-  updateWaves(state, dt);
+  stepSimulation(state, dt);
 }
 
 describe('build phase / countdown', () => {
@@ -106,7 +106,7 @@ describe('wave completion', () => {
     }
     expect(state.phase).toBe('build');
     expect(state.buildTimer).toBe(BUILD_TIME);
-    const killRewards = WAVES[0].spawns.length * 5; // wave 1 is all scouts (5 credits each)
+    const killRewards = WAVES[0].spawns.length * ENEMY_STATS.scout.reward; // wave 1 is all scouts
     expect(state.credits).toBe(STARTING_CREDITS + killRewards + waveCompletionCredits(1));
   });
 });

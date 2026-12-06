@@ -21,8 +21,7 @@ import {
   type Viewport,
 } from './rendering/renderer';
 import { createInitialState } from './state';
-import { moveEnemies, removeInactiveEnemies } from './systems/enemySystem';
-import { moveProjectiles, removeInactiveProjectiles, updateEffects } from './systems/projectileSystem';
+import { stepSimulation } from './simulation';
 import {
   checkPlacement,
   findTowerById,
@@ -31,12 +30,12 @@ import {
   sellTower,
   sellValue,
   towerAtCell,
-  updateTowers,
   upgradeTower,
   type PlacementResult,
 } from './systems/towerSystem';
-import { isGameOver, startNextWave, updateWaves } from './systems/waveSystem';
-import type { GamePhase, GameState, Point, TowerType } from './types';
+import { isGameOver, startNextWave } from './systems/waveSystem';
+import type { EnemyType, GamePhase, GameState, Point, TowerType } from './types';
+import { WAVES } from './waves';
 
 /** What the upgrade panel shows about the selected tower. */
 export interface SelectedTowerInfo {
@@ -58,6 +57,13 @@ export interface SelectedTowerInfo {
 
 export type GameSpeed = 1 | 2 | 3;
 
+/** Preview of the upcoming wave, so the player can plan builds. */
+export interface WavePreview {
+  number: number;
+  label: string | null;
+  counts: Record<EnemyType, number>;
+}
+
 /** The values React needs, copied out of the engine. */
 export interface HudSnapshot {
   phase: GamePhase;
@@ -78,6 +84,8 @@ export interface HudSnapshot {
   selected: SelectedTowerInfo | null;
   /** Short feedback message for the player (e.g. "Can't build on the path"). */
   notice: string | null;
+  /** The next wave to come (null after the last one has started). */
+  nextWave: WavePreview | null;
 }
 
 /** React re-renders at most this often, however fast the game runs. */
@@ -307,20 +315,9 @@ export class GameEngine {
 
   // -------------------------------------------------------------------------
 
-  /** Advances the simulation by exactly one fixed step. Order matters. */
+  /** Advances the simulation by exactly one fixed step (see simulation.ts). */
   private update(dt: number): void {
-    // Victory/defeat freezes the simulation; rendering continues.
-    if (isGameOver(this.state)) return;
-
-    const s = this.state;
-    s.time += dt;
-    moveEnemies(s, dt); // 1. enemies walk (may leak into the base)
-    updateTowers(s, dt); // 2. towers pick targets and fire
-    moveProjectiles(s, dt); // 3. projectiles fly and hit
-    updateEffects(s, dt); // 4. visual effects fade
-    removeInactiveEnemies(s); // 5. drop this step's dead/leaked enemies...
-    removeInactiveProjectiles(s);
-    updateWaves(s, dt); // 6. ...so the wave system sees an accurate count
+    stepSimulation(this.state, dt);
   }
 
   /** Pause is simply "game time runs at speed 0". */
@@ -343,12 +340,25 @@ export class GameEngine {
         valid: checkPlacement(this.state, this.placingType, col, row).ok,
       };
     }
-    return { ghost, selectedTowerId: this.selectedTowerId };
+    let hoveredTowerId: number | null = null;
+    if (!this.placingType && this.hoverWorld) {
+      const { col, row } = worldToCell(this.hoverWorld.x, this.hoverWorld.y);
+      hoveredTowerId = towerAtCell(this.state, col, row)?.id ?? null;
+    }
+    return { ghost, selectedTowerId: this.selectedTowerId, hoveredTowerId };
   }
 
   private showNotice(text: string): void {
     this.notice = text;
     this.noticeUntil = performance.now() + NOTICE_DURATION_MS;
+  }
+
+  private nextWavePreview(): WavePreview | null {
+    const next = WAVES[this.state.wave]; // WAVES[0] is wave 1, so this is wave + 1
+    if (!next) return null;
+    const counts: Record<EnemyType, number> = { scout: 0, grunt: 0, runner: 0, tank: 0 };
+    for (const spawn of next.spawns) counts[spawn.type]++;
+    return { number: next.number, label: next.label, counts };
   }
 
   private selectedInfo(): SelectedTowerInfo | null {
@@ -400,6 +410,7 @@ export class GameEngine {
       placingType: this.placingType,
       selected: this.selectedInfo(),
       notice: this.notice,
+      nextWave: this.nextWavePreview(),
     };
     const json = JSON.stringify(next);
     if (!force && json === this.lastHudJson) return;

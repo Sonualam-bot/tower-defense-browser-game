@@ -37,7 +37,7 @@ function waveMix(wave: number, theme: ReturnType<typeof waveTheme>): Mix {
   let runner = wave >= 5 ? Math.min(0.25, 0.05 + 0.01 * wave) : 0;
   let tank = wave >= 8 ? Math.min(0.25, 0.03 + 0.006 * wave) : 0;
 
-  if (theme === 'rush') runner += 0.3;
+  if (theme === 'rush') runner += 0.2;
   if (theme === 'heavy') tank += 0.25;
 
   const scout = Math.max(0, 1 - grunt - runner - tank);
@@ -81,13 +81,13 @@ export function buildWave(wave: number): WaveDefinition {
 
   // Plan formulas: more enemies and more health every wave.
   let total = 6 + Math.floor(2.5 * (wave - 1));
-  if (theme === 'swarm') total = Math.round(total * 1.5);
-  const healthMultiplier = 1 + 0.12 * (wave - 1);
+  if (theme === 'swarm') total = Math.round(total * 1.35);
+  const healthMultiplier = 1 + 0.1 * (wave - 1) + 0.018 * (wave - 1) ** 2;
 
   // Spawns get closer together over time (down to 55% of the base gap).
   let gapScale = Math.max(0.55, 1 - 0.009 * (wave - 1));
-  if (theme === 'rush') gapScale *= 0.7;
-  if (theme === 'swarm') gapScale *= 0.5;
+  if (theme === 'rush') gapScale *= 0.8;
+  if (theme === 'swarm') gapScale *= 0.75;
 
   const types = interleave(mixToCounts(waveMix(wave, theme), total));
   const spawns: SpawnEntry[] = types.map((type, i) => ({

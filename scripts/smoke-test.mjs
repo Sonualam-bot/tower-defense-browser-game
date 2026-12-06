@@ -117,6 +117,8 @@ try {
 
     check('[game] base starts at full health', (await text('base-health')).endsWith('20 / 20'), await text('base-health'));
     check('[game] starts with 150 credits', (await num('credits')) === 150, await text('credits'));
+    const preview = (await page.getByTestId('next-wave').innerText()).replace(/\s+/g, ' ');
+    check('[ui] next-wave preview shows wave 1 = 6 scouts', /wave 1.*Scout × 6/i.test(preview), preview);
     check('[game] build countdown shown', /Wave 1 begins in 1[45]s/.test(await text('wave-status')), await text('wave-status'));
 
     // Screen position of a grid cell's centre (same maths as the renderer).
@@ -202,13 +204,36 @@ try {
       await page.clock.runFor(1000);
     }
 
-    // 6 scouts x 5 credits + wave bonus 24 = 54 -> 23 + 54 = 77
+    // 6 scouts x 3 credits + wave bonus 24 = 42 -> 23 + 42 = 65
     check('[game] towers clear wave 1 with no leaks', (await text('base-health')).endsWith('20 / 20'), await text('base-health'));
-    check('[game] kills + wave bonus paid exactly (23 + 30 + 24 = 77)',
-      (await num('credits')) === 77 && (await num('score')) === 160 && /Wave 2 begins in/.test(await text('wave-status')),
+    check('[game] kills + wave bonus paid exactly (23 + 18 + 24 = 65)',
+      (await num('credits')) === 65 && (await num('score')) === 160 && /Wave 2 begins in/.test(await text('wave-status')),
       `${await text('credits')}, ${await text('score')}, ${await text('wave-status')}`);
 
     check('[game] no page errors', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  // ---- Layout stability: starting a wave must not resize anything --------
+  for (const [w, h] of [[1024, 768], [1400, 900]]) {
+    const context = await browser.newContext({ viewport: { width: w, height: h } });
+    await context.clock.install();
+    const page = await context.newPage();
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForSelector('.game-controls button');
+    await page.clock.runFor(200);
+    const layout = () => page.evaluate(() => {
+      const c = document.querySelector('canvas').getBoundingClientRect();
+      const tops = [...document.querySelectorAll('.game-controls > button, .game-controls > .segmented')]
+        .map((e) => Math.round(e.getBoundingClientRect().top));
+      const rows = tops.filter((t, i) => i === 0 || Math.abs(t - tops[i - 1]) > 8).length;
+      return `canvas ${Math.round(c.width)}x${Math.round(c.height)}, controls ${rows} row(s)`;
+    });
+    const before = await layout();
+    await page.keyboard.press('n'); // wave 1 starts; status text becomes empty
+    await page.clock.runFor(300);
+    const after = await layout();
+    check(`[ui ${w}px] canvas and controls unchanged when a wave starts`, before === after && before.endsWith('1 row(s)'), `${before}  ->  ${after}`);
     await context.close();
   }
 

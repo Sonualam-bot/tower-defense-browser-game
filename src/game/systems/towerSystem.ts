@@ -3,6 +3,7 @@
 import {
   CELL_SIZE,
   MAX_TOWER_LEVEL,
+  MUZZLE_FLASH_TIME,
   SELL_REFUND_RATIO,
   TESLA_FALLOFF,
   TOWER_TYPES,
@@ -77,6 +78,7 @@ export function placeTower(state: GameState, type: TowerType, col: number, row: 
     cooldown: 0,
     angle: -Math.PI / 2, // barrel points up until the first target
     totalSpent: cost,
+    muzzleFlash: 0,
   });
   return check;
 }
@@ -142,6 +144,7 @@ export function findTarget(state: GameState, tower: Tower): Enemy | null {
 
 export function updateTowers(state: GameState, dt: number): void {
   for (const tower of state.towers) {
+    if (tower.muzzleFlash > 0) tower.muzzleFlash -= dt;
     tower.cooldown = Math.max(0, tower.cooldown - dt);
     if (tower.cooldown > 0) continue;
 
@@ -154,6 +157,7 @@ export function updateTowers(state: GameState, dt: number): void {
     // waits a full interval. (Unlike the wave spawner, where += is right
     // because spawn spacing must stay exact.)
     tower.cooldown = tower.stats.fireInterval;
+    tower.muzzleFlash = MUZZLE_FLASH_TIME;
 
     if (tower.type === 'tesla') fireTesla(state, tower, target);
     else fireProjectile(state, tower, target);
