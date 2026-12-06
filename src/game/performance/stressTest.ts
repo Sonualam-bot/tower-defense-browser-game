@@ -15,7 +15,7 @@ import { isBlockedCell } from '../map';
 import { createInitialState } from '../state';
 import { spawnEnemy } from '../systems/enemySystem';
 import { placeTower } from '../systems/towerSystem';
-import type { EnemyType, GameState, StressSettings, TowerType } from '../types';
+import type { EnemyType, GameState, OptimizationFlags, StressSettings, TowerType } from '../types';
 import { createRng, nextRandom, randomInt } from './rng';
 
 export const STRESS_PRESETS: ReadonlyArray<StressSettings> = [
@@ -75,8 +75,8 @@ function towerCells(rng: { state: number }): Array<{ col: number; row: number }>
 }
 
 /** Builds a fresh, fully deterministic stress scenario. */
-export function createStressState(settings: StressSettings): GameState {
-  const state = createInitialState();
+export function createStressState(settings: StressSettings, opt?: OptimizationFlags): GameState {
+  const state = createInitialState(opt);
   const rng = createRng(settings.seed);
   state.stress = { ...settings, rng };
   state.phase = 'wave'; // no wave definition: nothing spawns and the wave never "clears"

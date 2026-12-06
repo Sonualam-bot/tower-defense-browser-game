@@ -12,7 +12,8 @@
     "smoke": "node scripts/smoke-test.mjs",
     "balance": "BALANCE_REPORT=1 vitest run src/game/balance --silent=false",
     "bench": "npm run build && node scripts/benchmark.mjs",
-    "raster-probe": "npm run build && node scripts/raster-probe.mjs"
+    "raster-probe": "npm run build && node scripts/raster-probe.mjs",
+    "profile": "PROFILE=1 vitest run src/game/performance/systemProfile --silent=false"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -6,6 +6,7 @@ import { SIM_STEP_SECONDS } from '../loop';
 import { createInitialState } from '../state';
 import { hitEnemy } from './combat';
 import { damageEnemy, moveEnemies, spawnEnemy } from './enemySystem';
+import { syncSpatialGrid } from './spatialGrid';
 import { placeTower, updateTowers } from './towerSystem';
 
 const dt = SIM_STEP_SECONDS;
@@ -46,6 +47,7 @@ describe('visual feedback triggers', () => {
     const e = spawnEnemy(state, 'tank');
     e.x = 150;
     e.y = 180;
+    syncSpatialGrid(state); // enemy placed by hand: bring the grid up to date
     updateTowers(state, dt);
     expect(state.towers[0].muzzleFlash).toBeGreaterThan(0);
   });

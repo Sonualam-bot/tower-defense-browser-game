@@ -5,6 +5,7 @@
 
 import { maintainStressLoad } from './performance/stressTest';
 import { moveEnemies, removeInactiveEnemies } from './systems/enemySystem';
+import { syncSpatialGrid } from './systems/spatialGrid';
 import { moveProjectiles, removeInactiveProjectiles, updateEffects } from './systems/projectileSystem';
 import { updateTowers } from './systems/towerSystem';
 import { isGameOver, updateWaves } from './systems/waveSystem';
@@ -16,6 +17,9 @@ export function stepSimulation(state: GameState, dt: number): void {
 
   state.time += dt;
   moveEnemies(state, dt); // 1. enemies walk (may leak into the base)
+  // 1b. Optimization: re-bucket enemies at their new positions, before
+  //     anything queries them this step (so the grid is never stale).
+  syncSpatialGrid(state);
   updateTowers(state, dt); // 2. towers pick targets and fire
   moveProjectiles(state, dt); // 3. projectiles fly and hit
   updateEffects(state, dt); // 4. visual effects fade

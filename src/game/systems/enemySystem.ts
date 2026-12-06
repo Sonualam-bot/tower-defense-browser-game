@@ -35,6 +35,7 @@ export function spawnEnemy(state: GameState, type: EnemyType, healthMultiplier =
     active: true,
   };
   state.enemies.push(enemy);
+  state.enemyById.set(enemy.id, enemy); // kept in sync in both modes
   return enemy;
 }
 
@@ -128,5 +129,6 @@ export function damageEnemy(enemy: Enemy, amount: number): boolean {
  * to be justified by measurement.
  */
 export function removeInactiveEnemies(state: GameState): void {
+  for (const e of state.enemies) if (!e.active) state.enemyById.delete(e.id);
   state.enemies = state.enemies.filter((e) => e.active);
 }

@@ -16,6 +16,7 @@ import {
 import { isBlockedCell, isInsideGrid } from '../map';
 import type { Enemy, GameState, Point, Tower, TowerStats, TowerType } from '../types';
 import { hitEnemy } from './combat';
+import { enemiesNear } from './spatialGrid';
 
 // ---------------------------------------------------------------------------
 // Stats
@@ -125,19 +126,27 @@ export function findTowerById(state: GameState, id: number): Tower | null {
  * Picks the active enemy in range that is furthest along the path ("first"
  * targeting): the most dangerous one, because it is closest to the base.
  *
- * BASELINE: checks every enemy, so the cost is towers x enemies per step.
- * Milestone 8 replaces the candidate search with a spatial grid; this
- * version stays for comparison.
+ * Candidates: every enemy (baseline) or the spatial grid's nearby cells.
+ * Ties are broken by id (earlier spawn wins), never by iteration order, so
+ * both candidate sources pick exactly the same target.
  */
 export function findTarget(state: GameState, tower: Tower): Enemy | null {
   const rangeSq = tower.stats.range * tower.stats.range;
+  const candidates = enemiesNear(state, tower.x, tower.y, tower.stats.range);
   let best: Enemy | null = null;
-  for (const enemy of state.enemies) {
+  for (let i = 0; i < candidates.length; i++) {
+    const enemy = candidates[i];
     if (!enemy.active) continue;
     const dx = enemy.x - tower.x;
     const dy = enemy.y - tower.y;
     if (dx * dx + dy * dy > rangeSq) continue; // squared distance: no sqrt needed
-    if (!best || enemy.distanceTraveled > best.distanceTraveled) best = enemy;
+    if (
+      !best ||
+      enemy.distanceTraveled > best.distanceTraveled ||
+      (enemy.distanceTraveled === best.distanceTraveled && enemy.id < best.id)
+    ) {
+      best = enemy;
+    }
   }
   return best;
 }
@@ -215,12 +224,16 @@ function nearestEnemyNotHit(
 ): Enemy | null {
   let best: Enemy | null = null;
   let bestDistSq = maxDistance * maxDistance;
-  for (const enemy of state.enemies) {
+  const candidates = enemiesNear(state, x, y, maxDistance);
+  for (let i = 0; i < candidates.length; i++) {
+    const enemy = candidates[i];
     if (!enemy.active || exclude.has(enemy.id)) continue;
     const dx = enemy.x - x;
     const dy = enemy.y - y;
     const distSq = dx * dx + dy * dy;
-    if (distSq <= bestDistSq) {
+    if (distSq > bestDistSq) continue;
+    // Equal distance: lower id wins (order-independent tie-break).
+    if (!best || distSq < bestDistSq || enemy.id < best.id) {
       best = enemy;
       bestDistSq = distSq;
     }

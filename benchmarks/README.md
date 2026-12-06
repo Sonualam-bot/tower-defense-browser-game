@@ -66,3 +66,51 @@ Reading:
   same environment.
 - The JS heap readings (`performance.memory`) are coarse and Chromium-only:
   supporting evidence, not a memory analysis.
+
+## Milestone 8: enemy id index + spatial grid
+
+Files: `m8-none-2026-12-06T10-31-14-855Z.json` (same build, all optimizations
+off) and `m8-all-2026-12-06T10-34-24-512Z.json` (all on). Same environment as
+above. **Protocol note:** the optimized runs used 3 s warm-up / 15 s measured
+x 3 runs (deadline); the baseline used 5 s / 30 s x 3. Run-to-run spread was
+under 1 FPS in both.
+
+### Step 1: profile before optimizing (`npm run profile`, Node, ms per step)
+
+| 5000/100/1000 | total | moveProjectiles | updateTowers | moveEnemies | gridRebuild |
+|---|---:|---:|---:|---:|---:|
+| none | 7.85 | 6.94 (88%) | 0.28 | 0.52 | 0 |
+| index | 1.31 | 0.40 | 0.29 | 0.51 | 0 |
+| grid | 7.59 | 6.71 | 0.07 | 0.51 | 0.19 |
+| index + grid | 1.12 | 0.26 | 0.06 | 0.51 | 0.19 |
+
+The hotspot was **not** tower targeting (4%) but `findEnemyById`: every
+projectile scanned all enemies every step to find its target. So the id
+index (a Map) came first, the planned spatial grid second.
+
+The grid is a **mixed result**: it cuts targeting ~4x, but rebuilding it every
+step costs O(enemies). At 500-1000 enemies the grid alone is slower than no
+grid (0.120 -> 0.138 and 0.350 -> 0.383 ms/step); it only pays off at high
+counts (+15% on top of the index at 5000). Towers query rarely (only when
+their cooldown is ready), so there are few queries to repay the rebuild.
+
+### Step 2: browser result
+
+| Scenario | Config | Avg FPS | P95 (ms) | >33 ms | Update avg (ms/frame) | Render avg | Sim speed |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 2500/75/500 | none | 25.3 | 50.1 | 100% | 3.92 | 3.91 | 100% |
+| 2500/75/500 | index+grid | 26.1 | 50.0 | 100% | 1.22 | 4.54 | 100% |
+| 5000/100/1000 | none | 9.4 | 116.7 | 100% | 38.00 | 7.47 | 94% |
+| 5000/100/1000 | index+grid | **13.5** | **83.4** | 100% | **4.60** | 7.65 | **100%** |
+
+- At 5000 the simulation cost per frame fell ~8x and the game keeps real time
+  again (no slow motion).
+- At 2500 FPS barely changed: rasterization (~32 ms/frame in headless Chrome)
+  is now the limit. Next target: rendering (Optimization C).
+
+### Correctness
+Optimizations are runtime flags (`state.opt`); baseline mode stays available.
+`equivalence.test.ts` demands bit-identical results with them off vs on: a
+20 s stress run per flag set, and a full 50-wave bot game. Tie-breaks were
+made explicit (lower id wins) so the grid's different iteration order cannot
+change which enemy a tower picks. Combat unit tests run in both modes.

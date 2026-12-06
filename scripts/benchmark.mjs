@@ -9,6 +9,8 @@
 //   --label baseline     label stored with every result (default "baseline")
 //   --presets 0,1,2,3    which STRESS_PRESETS to run (default all)
 //   --warmup 5 --duration 30 --runs 3    protocol (defaults = project plan)
+//   --opt none|all|enemyIndex|spatialGrid|enemyIndex,spatialGrid
+//                        optimizations to switch on (default "none" = baseline)
 //   --headed             use a visible browser window (recommended for
 //                        reportable numbers: headless rendering differs)
 //
@@ -29,6 +31,11 @@ const duration = opt('duration', '30');
 const runs = opt('runs', '3');
 const presets = opt('presets', '0,1,2,3').split(',').map(Number);
 const headed = args.includes('--headed');
+const optArg = opt('opt', 'none');
+const optimizations = {
+  enemyIndex: optArg === 'all' || optArg.split(',').includes('enemyIndex'),
+  spatialGrid: optArg === 'all' || optArg.split(',').includes('spatialGrid'),
+};
 
 const server = await preview({ preview: { port: 4174, strictPort: true }, logLevel: 'error' });
 const url = `http://localhost:4174/?bench`;
@@ -41,6 +48,9 @@ const all = [];
 try {
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForSelector('[data-testid=perf-panel]');
+  for (const [key, on] of Object.entries(optimizations)) {
+    await page.getByTestId(`opt-${key}`).setChecked(on);
+  }
   for (const preset of presets) {
     await page.locator('.perf-presets button').nth(preset).click();
     const fields = page.locator('.perf-field input');
@@ -76,6 +86,7 @@ writeFileSync(file, JSON.stringify(all, null, 2));
 
 // Median run per scenario (by FPS), printed as NUMBERS.md rows.
 console.log(`\nSaved ${all.length} runs to ${file}`);
+console.log(`Optimizations: ${JSON.stringify(all[0]?.optimizations)}`);
 console.log(`Environment: ${all[0]?.environment.browser}, ${all[0]?.environment.os}, ${all[0]?.environment.logicalCpuCores} cores, viewport ${all[0]?.environment.viewport} @${all[0]?.environment.devicePixelRatio}, ${all[0]?.environment.build}\n`);
 console.log('| Enemies | Towers | Projectiles | Avg FPS | P95 (ms) | >33ms % | Update avg (ms) | Render avg (ms) | Sim speed | Runs (FPS) |');
 console.log('|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|');

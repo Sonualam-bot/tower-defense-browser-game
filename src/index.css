@@ -660,6 +660,23 @@ button.secondary {
   min-width: 0;
 }
 
+.perf-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.perf-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.perf-check input {
+  accent-color: var(--accent);
+}
+
 .perf-table {
   width: 100%;
   border-collapse: collapse;

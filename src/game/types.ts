@@ -124,6 +124,27 @@ export interface WaveDefinition {
   spawns: SpawnEntry[];
 }
 
+/**
+ * Milestone 8 optimizations, switchable at runtime so the naive baseline
+ * stays available for before/after comparisons in the same build. Every flag
+ * must leave gameplay results unchanged (enforced by equivalence tests).
+ */
+export interface OptimizationFlags {
+  /** O(1) enemy lookup by id (Map) instead of a linear scan. */
+  enemyIndex: boolean;
+  /** Spatial grid for range queries (targeting, splash, chain lightning). */
+  spatialGrid: boolean;
+}
+
+/** Uniform grid of enemy buckets, rebuilt every simulation step. */
+export interface SpatialGrid {
+  cellSize: number;
+  cols: number;
+  rows: number;
+  /** cells[row * cols + col] = enemies whose centre is in that cell. */
+  cells: Enemy[][];
+}
+
 /** Settings of a benchmark stress scenario (see performance/stressTest.ts). */
 export interface StressSettings {
   enemies: number;
@@ -169,4 +190,14 @@ export interface GameState {
    * projectiles are topped up to a fixed count. null in a normal game.
    */
   stress: (StressSettings & { rng: { state: number } }) | null;
+
+  // ---- Milestone 8 acceleration structures (derived data, not game rules) --
+  opt: OptimizationFlags;
+  /**
+   * id -> enemy for every enemy in `enemies`. Invariant: enemies enter only
+   * via spawnEnemy and leave only via removeInactiveEnemies, which both keep
+   * this map in sync.
+   */
+  enemyById: Map<number, Enemy>;
+  enemyGrid: SpatialGrid;
 }

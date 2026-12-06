@@ -16,7 +16,7 @@ Plan: `../tower-defense-complete-handoff/tower-defense-handoff/PROJECT_PLAN.md`
 - [x] **5. Controls and complete game states**: pause (= time scale 0), 1x/2x/3x speed via more fixed steps, restart by replacing the state object, game-over/victory overlay with Play again, keyboard shortcuts, confirm-before-restart, disabled states
 - [x] **6. Visual polish and balance**: balance tuned with deterministic bot players (regression-tested; `npm run balance`), hit/muzzle/base flashes, death bursts, base health ring, hover range, next-wave preview + enemy legend, medium breakpoint, layout-stability checks
 - [x] **7. Baseline performance instrumentation**: `?bench` panel (live FPS/P95/>33 ms, update vs render split, entity counts, heap, environment), seeded stress scenarios running through the real `stepSimulation`, warm-up + repetitions + median, JSON export, `npm run bench`, raster probe; baseline recorded in `benchmarks/README.md`
-- [ ] 8. Optimizations (grid, pooling, rendering, collision), each measured
+- [~] **8. Optimizations**: done: enemy id index + spatial grid (runtime toggles, equivalence-tested, measured: 5000 enemies 9.4 -> 13.5 FPS, update 38 -> 4.6 ms/frame). Not done: pooling, rendering
 - [ ] 9. Stress + 50-wave endurance tests
 - [ ] 10. Delivery
 
@@ -39,3 +39,4 @@ Plan: `../tower-defense-complete-handoff/tower-defense-handoff/PROJECT_PLAN.md`
 - M6: The simulation step order now lives in one place: `game/simulation.ts` (`stepSimulation`), shared by engine, tests and bots.
 - M7 baseline (headless Chrome, software raster): 60 FPS up to 1000 enemies; 24.8 FPS at 2500 (rasterization dominates); 9.4 FPS at 5000 (update 37.5 ms/frame + rasterization ~60 ms; sim falls to 94% real time). Headless numbers are environment-specific: re-run headed for reporting.
 - M7: `renderMs` only times issuing canvas commands; rasterization happens later and shows up as "other" frame time (confirmed with `scripts/raster-probe.mjs`).
+- M8: profiled first; the hotspot was projectile id lookup (88%), not targeting. Grid only pays off at high counts. Rendering (rasterization) is now the bottleneck.

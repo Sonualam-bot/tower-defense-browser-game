@@ -24,6 +24,7 @@ import {
   type RenderUi,
   type Viewport,
 } from './rendering/renderer';
+import { ALL_OPTIMIZATIONS } from './config';
 import { createInitialState } from './state';
 import { stepSimulation } from './simulation';
 import {
@@ -38,7 +39,7 @@ import {
   type PlacementResult,
 } from './systems/towerSystem';
 import { isGameOver, startNextWave } from './systems/waveSystem';
-import type { EnemyType, GamePhase, GameState, Point, StressSettings, TowerType } from './types';
+import type { EnemyType, GamePhase, GameState, OptimizationFlags, Point, StressSettings, TowerType } from './types';
 import { WAVES } from './waves';
 
 /** What the upgrade panel shows about the selected tower. */
@@ -83,6 +84,7 @@ export interface PerfSnapshot {
   status: BenchmarkStatus;
   results: BenchmarkResult[];
   environment: EnvironmentInfo;
+  optimizations: OptimizationFlags;
 }
 
 export interface EngineOptions {
@@ -152,6 +154,8 @@ export class GameEngine {
   // the simulation: the simulation only ever sees fixed dt steps.
   private paused = false;
   private speed: GameSpeed = 1;
+  /** Milestone 8 optimizations; the normal game runs with all of them. */
+  private optimizations: OptimizationFlags = { ...ALL_OPTIMIZATIONS };
 
   // Simple FPS counter: count rendered frames over a half-second window.
   private fps = 0;
@@ -179,11 +183,14 @@ export class GameEngine {
     this.canvas = canvas;
     this.ctx = ctx;
     this.onHudUpdate = onHudUpdate;
-    this.state = createInitialState();
+    this.state = createInitialState(this.optimizations);
     this.viewport = computeViewport(canvas.clientWidth || 1, canvas.clientHeight || 1, 1);
     this.perfReporting = options.perfReporting ?? false;
     this.benchmark = new BenchmarkRunner({
-      loadScenario: (settings) => this.loadStressScenario(settings),
+      loadScenario: (settings, optimizations) => {
+        this.setOptimizations(optimizations);
+        this.loadStressScenario(settings);
+      },
       simTime: () => this.state.time,
       counts: () => ({
         enemies: this.state.enemies.length,
@@ -289,7 +296,7 @@ export class GameEngine {
    */
   restart(): void {
     this.benchmark.stop(); // restart resets benchmark state too
-    this.state = createInitialState();
+    this.state = createInitialState(this.optimizations);
     this.placingType = null;
     this.selectedTowerId = null;
     this.notice = null;
@@ -303,12 +310,24 @@ export class GameEngine {
 
   /** Replaces the game with a seeded stress scenario (same code paths as a real game). */
   loadStressScenario(settings: StressSettings): void {
-    this.state = createStressState(settings);
+    this.state = createStressState(settings, this.optimizations);
     this.placingType = null;
     this.selectedTowerId = null;
     this.paused = false;
     this.speed = 1; // benchmarks always run at 1x
     this.applyTimeScale();
+    this.publishHud(true);
+  }
+
+  /**
+   * Switches optimizations on/off immediately, for the running game too.
+   * Safe mid-game: the id index is maintained in both modes, and the grid is
+   * rebuilt at the start of the next step, before anything queries it.
+   */
+  setOptimizations(flags: OptimizationFlags): void {
+    this.optimizations = { ...flags };
+    this.state.opt = { ...flags };
+    this.perfCache = null;
     this.publishHud(true);
   }
 
@@ -548,6 +567,7 @@ export class GameEngine {
       status: this.benchmark.status(now),
       results: [...this.benchmark.results],
       environment: collectEnvironment(this.canvas),
+      optimizations: { ...this.optimizations },
     };
     this.perfCacheTime = now;
     return this.perfCache;

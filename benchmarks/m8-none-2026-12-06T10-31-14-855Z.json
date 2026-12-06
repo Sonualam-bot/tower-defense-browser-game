@@ -1,0 +1,374 @@
+[
+  {
+    "label": "m8-none",
+    "run": 1,
+    "scenario": {
+      "enemies": 2500,
+      "towers": 75,
+      "projectiles": 500,
+      "seed": 12345
+    },
+    "optimizations": {
+      "enemyIndex": false,
+      "spatialGrid": false
+    },
+    "measuredCounts": {
+      "enemies": 2500,
+      "towers": 75,
+      "projectiles": 500
+    },
+    "frames": 717,
+    "avgFps": 23.89028461758944,
+    "frame": {
+      "count": 717,
+      "avg": 41.86262203626221,
+      "p50": 33.400000000001455,
+      "p95": 50.10000000000218,
+      "max": 116.70000000000437,
+      "over33Pct": 100
+    },
+    "update": {
+      "count": 717,
+      "avg": 4.155090655528809,
+      "p50": 3.899999998509884,
+      "p95": 7.199999999254942,
+      "max": 25.800000000745058,
+      "over33Pct": 0
+    },
+    "render": {
+      "count": 717,
+      "avg": 4.1543933053915305,
+      "p50": 3.899999998509884,
+      "p95": 5.800000000745058,
+      "max": 11,
+      "over33Pct": 0
+    },
+    "simSpeed": 0.9995934986438867,
+    "heapStartMb": 9.9,
+    "heapEndMb": 10,
+    "warmupSeconds": 5,
+    "durationSeconds": 30,
+    "timestamp": "2026-12-06T10:28:12.474Z",
+    "environment": {
+      "browser": "Chrome (headless) 149.0.0.0",
+      "os": "Linux",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/149.0.0.0 Safari/537.36",
+      "logicalCpuCores": 4,
+      "deviceMemoryGb": 8,
+      "viewport": "1400x900",
+      "devicePixelRatio": 1,
+      "canvasBackingStore": "798x742",
+      "build": "production"
+    }
+  },
+  {
+    "label": "m8-none",
+    "run": 2,
+    "scenario": {
+      "enemies": 2500,
+      "towers": 75,
+      "projectiles": 500,
+      "seed": 12345
+    },
+    "optimizations": {
+      "enemyIndex": false,
+      "spatialGrid": false
+    },
+    "measuredCounts": {
+      "enemies": 2500,
+      "towers": 75,
+      "projectiles": 500
+    },
+    "frames": 761,
+    "avgFps": 25.335757043076,
+    "frame": {
+      "count": 761,
+      "avg": 39.464126149802894,
+      "p50": 33.400000000001455,
+      "p95": 50.099999999998545,
+      "max": 66.69999999999709,
+      "over33Pct": 100
+    },
+    "update": {
+      "count": 761,
+      "avg": 3.91918528250831,
+      "p50": 3.899999998509884,
+      "p95": 5.899999998509884,
+      "max": 11,
+      "over33Pct": 0
+    },
+    "render": {
+      "count": 761,
+      "avg": 3.910906701736671,
+      "p50": 3.800000000745058,
+      "p95": 4.399999998509884,
+      "max": 9.300000000745058,
+      "over33Pct": 0
+    },
+    "simSpeed": 0.9998912437937341,
+    "heapStartMb": 12.3,
+    "heapEndMb": 9.6,
+    "warmupSeconds": 5,
+    "durationSeconds": 30,
+    "timestamp": "2026-12-06T10:28:47.542Z",
+    "environment": {
+      "browser": "Chrome (headless) 149.0.0.0",
+      "os": "Linux",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/149.0.0.0 Safari/537.36",
+      "logicalCpuCores": 4,
+      "deviceMemoryGb": 8,
+      "viewport": "1400x900",
+      "devicePixelRatio": 1,
+      "canvasBackingStore": "798x742",
+      "build": "production"
+    }
+  },
+  {
+    "label": "m8-none",
+    "run": 3,
+    "scenario": {
+      "enemies": 2500,
+      "towers": 75,
+      "projectiles": 500,
+      "seed": 12345
+    },
+    "optimizations": {
+      "enemyIndex": false,
+      "spatialGrid": false
+    },
+    "measuredCounts": {
+      "enemies": 2500,
+      "towers": 75,
+      "projectiles": 500
+    },
+    "frames": 763,
+    "avgFps": 25.408179235890433,
+    "frame": {
+      "count": 763,
+      "avg": 39.3605504587156,
+      "p50": 33.39999999999418,
+      "p95": 50.09999999999127,
+      "max": 50.10000000000582,
+      "over33Pct": 100
+    },
+    "update": {
+      "count": 763,
+      "avg": 4.128833551745896,
+      "p50": 4.200000002980232,
+      "p95": 6.300000000745058,
+      "max": 9.300000000745058,
+      "over33Pct": 0
+    },
+    "render": {
+      "count": 763,
+      "avg": 3.83040629095382,
+      "p50": 3.800000000745058,
+      "p95": 4.099999997764826,
+      "max": 7.5,
+      "over33Pct": 0
+    },
+    "simSpeed": 1.0001209913296965,
+    "heapStartMb": 10.5,
+    "heapEndMb": 14.2,
+    "warmupSeconds": 5,
+    "durationSeconds": 30,
+    "timestamp": "2026-12-06T10:29:22.600Z",
+    "environment": {
+      "browser": "Chrome (headless) 149.0.0.0",
+      "os": "Linux",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/149.0.0.0 Safari/537.36",
+      "logicalCpuCores": 4,
+      "deviceMemoryGb": 8,
+      "viewport": "1400x900",
+      "devicePixelRatio": 1,
+      "canvasBackingStore": "798x742",
+      "build": "production"
+    }
+  },
+  {
+    "label": "m8-none",
+    "run": 1,
+    "scenario": {
+      "enemies": 5000,
+      "towers": 100,
+      "projectiles": 1000,
+      "seed": 12345
+    },
+    "optimizations": {
+      "enemyIndex": false,
+      "spatialGrid": false
+    },
+    "measuredCounts": {
+      "enemies": 5000,
+      "towers": 100,
+      "projectiles": 1000
+    },
+    "frames": 283,
+    "avgFps": 9.419580745444751,
+    "frame": {
+      "count": 283,
+      "avg": 106.12049469964661,
+      "p50": 100,
+      "p95": 116.70000000001164,
+      "max": 166.70000000001164,
+      "over33Pct": 100
+    },
+    "update": {
+      "count": 283,
+      "avg": 36.94275618389302,
+      "p50": 35.69999999925494,
+      "p95": 46,
+      "max": 56.899999998509884,
+      "over33Pct": 100
+    },
+    "render": {
+      "count": 283,
+      "avg": 7.624734982295298,
+      "p50": 7.399999998509884,
+      "p95": 8.800000000745058,
+      "max": 16,
+      "over33Pct": 0
+    },
+    "simSpeed": 0.9419580745444556,
+    "heapStartMb": 25.2,
+    "heapEndMb": 8.8,
+    "warmupSeconds": 5,
+    "durationSeconds": 30,
+    "timestamp": "2026-12-06T10:30:01.146Z",
+    "environment": {
+      "browser": "Chrome (headless) 149.0.0.0",
+      "os": "Linux",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/149.0.0.0 Safari/537.36",
+      "logicalCpuCores": 4,
+      "deviceMemoryGb": 8,
+      "viewport": "1400x900",
+      "devicePixelRatio": 1,
+      "canvasBackingStore": "798x742",
+      "build": "production"
+    }
+  },
+  {
+    "label": "m8-none",
+    "run": 2,
+    "scenario": {
+      "enemies": 5000,
+      "towers": 100,
+      "projectiles": 1000,
+      "seed": 12345
+    },
+    "optimizations": {
+      "enemyIndex": false,
+      "spatialGrid": false
+    },
+    "measuredCounts": {
+      "enemies": 5000,
+      "towers": 100,
+      "projectiles": 1000
+    },
+    "frames": 282,
+    "avgFps": 9.376932745447132,
+    "frame": {
+      "count": 282,
+      "avg": 106.67446808510633,
+      "p50": 100,
+      "p95": 116.70000000001164,
+      "max": 150,
+      "over33Pct": 100
+    },
+    "update": {
+      "count": 282,
+      "avg": 38.00283687962021,
+      "p50": 36.80000000074506,
+      "p95": 46.900000002235174,
+      "max": 60.30000000074506,
+      "over33Pct": 100
+    },
+    "render": {
+      "count": 282,
+      "avg": 7.472340425410381,
+      "p50": 7.300000000745058,
+      "p95": 7.799999997019768,
+      "max": 15.699999999254942,
+      "over33Pct": 0
+    },
+    "simSpeed": 0.9376932745446941,
+    "heapStartMb": 18.7,
+    "heapEndMb": 23.1,
+    "warmupSeconds": 5,
+    "durationSeconds": 30,
+    "timestamp": "2026-12-06T10:30:36.281Z",
+    "environment": {
+      "browser": "Chrome (headless) 149.0.0.0",
+      "os": "Linux",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/149.0.0.0 Safari/537.36",
+      "logicalCpuCores": 4,
+      "deviceMemoryGb": 8,
+      "viewport": "1400x900",
+      "devicePixelRatio": 1,
+      "canvasBackingStore": "798x742",
+      "build": "production"
+    }
+  },
+  {
+    "label": "m8-none",
+    "run": 3,
+    "scenario": {
+      "enemies": 5000,
+      "towers": 100,
+      "projectiles": 1000,
+      "seed": 12345
+    },
+    "optimizations": {
+      "enemyIndex": false,
+      "spatialGrid": false
+    },
+    "measuredCounts": {
+      "enemies": 5000,
+      "towers": 100,
+      "projectiles": 1000
+    },
+    "frames": 281,
+    "avgFps": 9.365168239748074,
+    "frame": {
+      "count": 281,
+      "avg": 106.81672597864768,
+      "p50": 100,
+      "p95": 116.70000000001164,
+      "max": 133.30000000001746,
+      "over33Pct": 100
+    },
+    "update": {
+      "count": 281,
+      "avg": 37.99359430612672,
+      "p50": 36.900000002235174,
+      "p95": 46.600000001490116,
+      "max": 61.69999999925494,
+      "over33Pct": 99.644128113879
+    },
+    "render": {
+      "count": 281,
+      "avg": 7.498932384418529,
+      "p50": 7.300000000745058,
+      "p95": 8.199999999254942,
+      "max": 13.5,
+      "over33Pct": 0
+    },
+    "simSpeed": 0.9359613572939016,
+    "heapStartMb": 20,
+    "heapEndMb": 25.6,
+    "warmupSeconds": 5,
+    "durationSeconds": 30,
+    "timestamp": "2026-12-06T10:31:11.380Z",
+    "environment": {
+      "browser": "Chrome (headless) 149.0.0.0",
+      "os": "Linux",
+      "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/149.0.0.0 Safari/537.36",
+      "logicalCpuCores": 4,
+      "deviceMemoryGb": 8,
+      "viewport": "1400x900",
+      "devicePixelRatio": 1,
+      "canvasBackingStore": "798x742",
+      "build": "production"
+    }
+  }
+]

@@ -17,7 +17,7 @@ import { isBlockedCell } from '../map';
 import { stepSimulation } from '../simulation';
 import { createInitialState } from '../state';
 import { placeTower, towerAtCell, upgradeTower } from '../systems/towerSystem';
-import type { GameState, TowerType } from '../types';
+import type { GameState, OptimizationFlags, TowerType } from '../types';
 
 export interface BotStrategy {
   name: string;
@@ -130,8 +130,8 @@ function tryNextAction(state: GameState, action: TowerType | 'upgrade'): boolean
 }
 
 /** Plays one complete game with the given strategy and reports what happened. */
-export function playGame(strategy: BotStrategy): GameReport {
-  const state = createInitialState();
+export function playGame(strategy: BotStrategy, opt?: OptimizationFlags): GameReport {
+  const state = createInitialState(opt);
   const waves: WaveRecord[] = [];
   let orderIndex = 0;
   let lastRecordedWave = 0;

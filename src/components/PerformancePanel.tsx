@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import type { GameEngine, PerfSnapshot } from '../game/engine';
-import { medianRun, toMarkdownRow, type BenchmarkResult } from '../game/performance/benchmark';
+import { medianRun, optimizationName, toMarkdownRow, type BenchmarkResult } from '../game/performance/benchmark';
+import type { OptimizationFlags } from '../game/types';
+
+const OPTIMIZATION_LABELS: Array<[keyof OptimizationFlags, string, string]> = [
+  ['enemyIndex', 'Enemy id index', 'Map lookup instead of scanning all enemies'],
+  ['spatialGrid', 'Spatial grid', 'Range queries visit nearby cells only'],
+];
 import { STRESS_PRESETS } from '../game/performance/stressTest';
 
 interface PerformancePanelProps {
@@ -84,6 +90,25 @@ export function PerformancePanel({ perf, engine }: PerformancePanelProps) {
       </section>
 
       <section>
+        <h3 className="legend-heading">Optimizations</h3>
+        <div className="perf-opts" data-testid="perf-opts">
+          {OPTIMIZATION_LABELS.map(([key, text, hint]) => (
+            <label key={key} className="perf-check" title={hint}>
+              <input
+                type="checkbox"
+                checked={perf.optimizations[key]}
+                disabled={running}
+                onChange={(e) => engine()?.setOptimizations({ ...perf.optimizations, [key]: e.target.checked })}
+                data-testid={`opt-${key}`}
+              />
+              <span>{text}</span>
+            </label>
+          ))}
+        </div>
+        <p className="muted perf-note">Applies immediately, also to the running scenario. Gameplay is identical either way (tested).</p>
+      </section>
+
+      <section>
         <h3 className="legend-heading">Scenario</h3>
         <div className="perf-presets">
           {STRESS_PRESETS.map((p) => (
@@ -132,7 +157,14 @@ export function PerformancePanel({ perf, engine }: PerformancePanelProps) {
             <button
               type="button"
               onClick={() =>
-                engine()?.startBenchmark({ ...settings, warmupSeconds: warmup, durationSeconds: duration, repetitions, label })
+                engine()?.startBenchmark({
+                  ...settings,
+                  optimizations: perf.optimizations,
+                  warmupSeconds: warmup,
+                  durationSeconds: duration,
+                  repetitions,
+                  label,
+                })
               }
               data-testid="perf-run"
             >
@@ -155,6 +187,7 @@ export function PerformancePanel({ perf, engine }: PerformancePanelProps) {
             <thead>
               <tr>
                 <th>Run</th>
+                <th>Opt</th>
                 <th>E/T/P</th>
                 <th>FPS</th>
                 <th>P95</th>
@@ -168,6 +201,7 @@ export function PerformancePanel({ perf, engine }: PerformancePanelProps) {
                   <td>
                     {r.label} #{r.run}
                   </td>
+                  <td>{optimizationName(r.optimizations)}</td>
                   <td>
                     {r.measuredCounts.enemies}/{r.measuredCounts.towers}/{r.measuredCounts.projectiles}
                   </td>

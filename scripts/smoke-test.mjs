@@ -354,6 +354,14 @@ try {
 
     await page.goto(`${url}?bench`, { waitUntil: 'load' });
     await page.waitForSelector('[data-testid=perf-panel]');
+    check('[bench] all optimizations are on by default',
+      (await page.getByTestId('opt-enemyIndex').isChecked()) && (await page.getByTestId('opt-spatialGrid').isChecked()));
+    // Benchmark the naive baseline: switch both optimizations off.
+    await page.getByTestId('opt-enemyIndex').setChecked(false);
+    await page.getByTestId('opt-spatialGrid').setChecked(false);
+    await page.clock.runFor(200);
+    check('[bench] optimization toggles apply',
+      !(await page.getByTestId('opt-enemyIndex').isChecked()) && !(await page.getByTestId('opt-spatialGrid').isChecked()));
     await page.locator('.perf-presets button').nth(0).click(); // 500/20/100
     const fields = page.locator('.perf-field input');
     await fields.nth(4).fill('1'); // warm-up s
@@ -368,15 +376,16 @@ try {
     await page.clock.runFor(6000);
     const status = await page.getByTestId('perf-status').textContent();
     const rows = await page.locator('[data-testid=perf-results] tbody tr').allTextContents();
-    check('[bench] two repetitions recorded, each with the requested counts',
-      status === 'Done.' && rows.length === 2 && rows.every((r) => r.includes('500/20/100')), `${status} ${rows.join(' | ')}`);
+    check('[bench] two repetitions recorded, each with the requested counts and "none" optimizations',
+      status === 'Done.' && rows.length === 2 && rows.every((r) => r.includes('none500/20/100')), `${status} ${rows.join(' | ')}`);
     check('[bench] median run is highlighted', (await page.locator('.perf-median').count()) === 1);
 
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('perf-export').click()]);
     const { readFileSync } = await import('node:fs');
     const exported = JSON.parse(readFileSync(await download.path(), 'utf8'));
     check('[bench] Export JSON contains both runs with metrics and environment',
-      exported.length === 2 && exported.every((r) => r.frames > 0 && r.frame.p95 > 0 && r.environment.browser && r.scenario.seed === 12345),
+      exported.length === 2 && exported.every((r) => r.frames > 0 && r.frame.p95 > 0 && r.environment.browser && r.scenario.seed === 12345 &&
+        r.optimizations.enemyIndex === false && r.optimizations.spatialGrid === false),
       `${exported.length} runs, frames ${exported.map((r) => r.frames).join('/')}`);
 
     await page.getByRole('button', { name: 'Restart' }).click();

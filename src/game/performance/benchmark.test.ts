@@ -6,6 +6,7 @@ const env = { browser: 'test' } as EnvironmentInfo;
 const config: BenchmarkConfig = {
   enemies: 100, towers: 10, projectiles: 20, seed: 1,
   warmupSeconds: 1, durationSeconds: 2, repetitions: 3, label: 'baseline',
+  optimizations: { enemyIndex: false, spatialGrid: false },
 };
 
 /** Fake engine: counts scenario loads; sim time advances at `simRate` x real time. */

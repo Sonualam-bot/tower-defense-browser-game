@@ -15,6 +15,14 @@ export const GRID_ROWS = 18;
 export const WORLD_WIDTH = CELL_SIZE * GRID_COLS; // 1280
 export const WORLD_HEIGHT = CELL_SIZE * GRID_ROWS; // 720
 
+/**
+ * Spatial grid bucket size (world units). Smaller cells = fewer wasted
+ * candidates but more cells to visit per query; a tower range of ~135 spans
+ * about 5x5 cells of 64. Chosen as a starting point: measured, not guessed,
+ * in benchmarks/README.md.
+ */
+export const SPATIAL_CELL_SIZE = 64;
+
 // Path waypoints in grid cells (col, row). Enemies will walk from the first
 // point to the last. The first point is just off-screen (col -1) so enemies
 // walk in from the edge instead of popping into existence on the map.
@@ -174,6 +182,11 @@ export function upgradeCost(type: TowerType, level: number): number {
 /** Selling refunds this share of everything spent on the tower. */
 export const SELL_REFUND_RATIO = 0.7;
 /** Tesla damage multiplier per jump (each jump hits weaker). */
+/** All Milestone 8 optimizations on: the normal game. */
+export const ALL_OPTIMIZATIONS = { enemyIndex: true, spatialGrid: true } as const;
+/** Naive baseline: every optimization off. */
+export const NO_OPTIMIZATIONS = { enemyIndex: false, spatialGrid: false } as const;
+
 export const TESLA_FALLOFF = 0.8;
 
 // ---------------------------------------------------------------------------

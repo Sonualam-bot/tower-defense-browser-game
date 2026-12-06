@@ -1,8 +1,9 @@
-import { BASE_MAX_HEALTH, FIRST_BUILD_TIME, STARTING_CREDITS } from './config';
-import type { GameState } from './types';
+import { ALL_OPTIMIZATIONS, BASE_MAX_HEALTH, FIRST_BUILD_TIME, STARTING_CREDITS } from './config';
+import { createSpatialGrid } from './systems/spatialGrid';
+import type { GameState, OptimizationFlags } from './types';
 
 /** Builds a fresh game state. Restart (Milestone 5) will simply call this again. */
-export function createInitialState(): GameState {
+export function createInitialState(opt: OptimizationFlags = ALL_OPTIMIZATIONS): GameState {
   return {
     time: 0,
     baseHealth: BASE_MAX_HEALTH,
@@ -14,6 +15,9 @@ export function createInitialState(): GameState {
     effects: [],
     nextEntityId: 1,
     stress: null,
+    opt: { ...opt },
+    enemyById: new Map(),
+    enemyGrid: createSpatialGrid(),
 
     credits: STARTING_CREDITS,
     score: 0,

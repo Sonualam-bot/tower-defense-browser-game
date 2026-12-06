@@ -7,11 +7,13 @@
 //   - several repetitions; report the median run
 // It is driven by the game loop: onFrame() is called once per frame.
 
-import type { StressSettings } from '../types';
+import type { OptimizationFlags, StressSettings } from '../types';
 import type { EnvironmentInfo } from './environment';
 import { summarize, type FrameSample, type Summary } from './metrics';
 
 export interface BenchmarkConfig extends StressSettings {
+  /** Which Milestone 8 optimizations are on for every run. */
+  optimizations: OptimizationFlags;
   warmupSeconds: number;
   durationSeconds: number;
   repetitions: number;
@@ -23,6 +25,7 @@ export interface BenchmarkResult {
   label: string;
   run: number;
   scenario: StressSettings;
+  optimizations: OptimizationFlags;
   /** Entity counts actually present at the end of the run. */
   measuredCounts: { enemies: number; towers: number; projectiles: number };
   frames: number;
@@ -51,7 +54,7 @@ export interface BenchmarkStatus {
 
 /** What the runner needs from the engine. */
 export interface BenchmarkHost {
-  loadScenario(settings: StressSettings): void;
+  loadScenario(settings: StressSettings, optimizations: OptimizationFlags): void;
   simTime(): number;
   counts(): { enemies: number; towers: number; projectiles: number };
   heapMb(): number | null;
@@ -138,7 +141,7 @@ export class BenchmarkRunner {
   private startRun(now: number): void {
     const config = this.config!;
     this.run++;
-    this.host.loadScenario(config); // fresh, identical state for every run
+    this.host.loadScenario(config, config.optimizations); // fresh, identical state for every run
     this.interval = new Float64Array(MAX_FRAMES);
     this.update = new Float64Array(MAX_FRAMES);
     this.render = new Float64Array(MAX_FRAMES);
@@ -154,6 +157,7 @@ export class BenchmarkRunner {
       label: config.label,
       run: this.run,
       scenario: { enemies: config.enemies, towers: config.towers, projectiles: config.projectiles, seed: config.seed },
+      optimizations: { ...config.optimizations },
       measuredCounts: this.host.counts(),
       frames: this.frames,
       avgFps: this.frames / elapsedSeconds,
@@ -175,6 +179,12 @@ export class BenchmarkRunner {
       this.phase = 'done';
     }
   }
+}
+
+/** Short name for a set of optimization flags, e.g. "none", "index+grid". */
+export function optimizationName(opt: OptimizationFlags): string {
+  const on = [opt.enemyIndex && 'index', opt.spatialGrid && 'grid'].filter(Boolean);
+  return on.length ? on.join('+') : 'none';
 }
 
 /** The run with the median average FPS (the plan: report medians). */
