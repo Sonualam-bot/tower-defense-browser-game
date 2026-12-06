@@ -1,7 +1,12 @@
-import { useEffect, useRef, type PointerEvent } from 'react';
+import { useEffect, useRef, type PointerEvent, type RefObject } from 'react';
 import { GameEngine, type HudSnapshot } from '../game/engine';
 
 interface GameCanvasProps {
+  /**
+   * Filled with the live engine while mounted (null otherwise). The parent
+   * uses it to send commands, e.g. engineRef.current?.startNextWave().
+   */
+  engineRef: RefObject<GameEngine | null>;
   /** Receives throttled HUD snapshots from the engine (about 10 per second at most). */
   onHudUpdate: (snapshot: HudSnapshot) => void;
 }
@@ -12,10 +17,9 @@ interface GameCanvasProps {
  * React renders this component once; the canvas pixels are then driven
  * entirely by the engine's loop. No React state changes per frame.
  */
-export function GameCanvas({ onHudUpdate }: GameCanvasProps) {
+export function GameCanvas({ engineRef, onHudUpdate }: GameCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const engineRef = useRef<GameEngine | null>(null);
 
   // Keep the latest callback in a ref so the engine effect below does not
   // depend on it. If the parent passed a new function on every render, the
@@ -53,7 +57,9 @@ export function GameCanvas({ onHudUpdate }: GameCanvasProps) {
       engine.dispose();
       engineRef.current = null;
     };
-  }, []);
+    // engineRef is a stable ref object from the parent; listing it satisfies
+    // the hooks rule without ever re-running this effect.
+  }, [engineRef]);
 
   // One pointer handler for the whole battlefield. We only convert to
   // canvas-relative CSS pixels here; the engine converts to world units.

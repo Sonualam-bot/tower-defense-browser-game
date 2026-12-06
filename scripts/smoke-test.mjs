@@ -111,17 +111,22 @@ try {
     await page.goto(url, { waitUntil: 'load' });
     await page.clock.runFor(100);
 
-    const hud = async () => ({
-      base: (await page.getByTestId('base-health').innerText()).trim(),
-      enemies: Number((await page.getByTestId('enemy-count').innerText()).replace(/\D/g, '')),
-    });
+    const text = async (id) => (await page.getByTestId(id).innerText()).trim();
+    const num = async (id) => Number((await text(id)).replace(/[^0-9]/g, ''));
+    const startButton = page.getByRole('button', { name: /start wave/i });
 
-    check('[game] base starts at full health', (await hud()).base.endsWith('20 / 20'), (await hud()).base);
+    check('[game] base starts at full health', (await text('base-health')).endsWith('20 / 20'), await text('base-health'));
+    check('[game] starts with 150 credits', (await num('credits')) === 150, await text('credits'));
+    check('[game] build countdown shown', /Wave 1 begins in 1[45]s/.test(await text('wave-status')), await text('wave-status'));
 
-    // At ~2 s the first scout (85 units/s) is ~170 units along the first
-    // segment, at world y = 140. Click it twice (30 dmg each, scout has 40 hp).
-    await page.clock.runFor(1900);
-    const before = (await hud()).enemies;
+    await startButton.click();
+    await page.clock.runFor(200);
+    check('[game] "Start wave" button starts wave 1', (await text('wave')).includes('1 / 50') && (await startButton.isDisabled()), await text('wave-status'));
+
+    // The first scout spawns 0.5 s after the wave starts and walks at 85
+    // units/s. At 2.5 s it is ~170 units along the first segment (world y 140).
+    // Two clicks of 30 damage kill it (scout: 40 hp).
+    await page.clock.runFor(2300);
     const target = await page.evaluate(() => {
       const r = document.querySelector('canvas').getBoundingClientRect();
       const scale = Math.min(r.width / 1280, r.height / 720);
@@ -134,14 +139,16 @@ try {
     await page.clock.runFor(16);
     await page.mouse.click(target.x, target.y);
     await page.clock.runFor(300);
-    const afterKill = (await hud()).enemies;
-    check('[game] clicking an enemy twice kills it', afterKill === before - 1, `enemies ${before} -> ${afterKill}`);
+    check('[game] kill awards 5 credits and 10 score', (await num('credits')) === 155 && (await num('score')) === 10,
+      `${await text('credits')}, ${await text('score')}`);
 
-    // First leak: runner spawned at 3 s needs ~19 s for the 2640-unit path.
-    await page.clock.runFor(23_000);
-    const later = await hud();
-    const health = Number(later.base.match(/(\d+) \//)[1]);
-    check('[game] leaked enemies reduce base health', health < 20, later.base);
+    // The other 5 scouts leak (1 damage each). Then the wave is cleared:
+    // +44 credits (20 + 4 x 1), +100 score, and the next countdown begins.
+    await page.clock.runFor(40_000);
+    check('[game] leaks reduce base health (5 scouts leaked)', (await text('base-health')).endsWith('15 / 20'), await text('base-health'));
+    check('[game] wave cleared: bonus paid, back to build phase',
+      (await num('credits')) === 155 + 24 && (await num('score')) === 110 && /Wave 2 begins in/.test(await text('wave-status')),
+      `${await text('credits')}, ${await text('score')}, ${await text('wave-status')}`);
     await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/gameplay.png` : 'smoke-gameplay.png' });
 
     check('[game] no page errors', errors.length === 0, errors.join(' | '));

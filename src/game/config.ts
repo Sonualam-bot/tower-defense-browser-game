@@ -45,6 +45,23 @@ export const BASE_RADIUS = 34;
 export const BASE_MAX_HEALTH = 20;
 
 // ---------------------------------------------------------------------------
+// Economy and waves
+// ---------------------------------------------------------------------------
+export const STARTING_CREDITS = 150;
+export const TOTAL_WAVES = 50;
+/** Countdown before wave 1 (more time to build the first defence). */
+export const FIRST_BUILD_TIME = 15;
+/** Countdown between later waves. */
+export const BUILD_TIME = 10;
+
+export function waveCompletionCredits(wave: number): number {
+  return 20 + 4 * wave;
+}
+export function waveCompletionScore(wave: number): number {
+  return 100 * wave;
+}
+
+// ---------------------------------------------------------------------------
 // Enemies
 // ---------------------------------------------------------------------------
 // One table, one row per type. Systems read from here; nothing else hard-codes
@@ -54,14 +71,20 @@ export interface EnemyStats {
   speed: number;
   radius: number;
   baseDamage: number;
+  /** Credits on kill. */
+  reward: number;
+  /** Score on kill. */
+  scoreValue: number;
+  /** Base gap in seconds before this enemy spawns within a wave. */
+  spawnGap: number;
   color: string;
 }
 
 export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
-  scout: { maxHealth: 40, speed: 85, radius: 9, baseDamage: 1, color: '#c6f36b' },
-  grunt: { maxHealth: 90, speed: 60, radius: 12, baseDamage: 2, color: '#ffa94d' },
-  tank: { maxHealth: 320, speed: 38, radius: 17, baseDamage: 5, color: '#b388ff' },
-  runner: { maxHealth: 55, speed: 140, radius: 10, baseDamage: 1, color: '#ff5d8f' },
+  scout:  { maxHealth: 40,  speed: 85,  radius: 9,  baseDamage: 1, reward: 5,  scoreValue: 10, spawnGap: 0.7, color: '#c6f36b' },
+  grunt:  { maxHealth: 90,  speed: 60,  radius: 12, baseDamage: 2, reward: 8,  scoreValue: 20, spawnGap: 0.9, color: '#ffa94d' },
+  tank:   { maxHealth: 320, speed: 38,  radius: 17, baseDamage: 5, reward: 20, scoreValue: 60, spawnGap: 1.6, color: '#b388ff' },
+  runner: { maxHealth: 55,  speed: 140, radius: 10, baseDamage: 1, reward: 7,  scoreValue: 15, spawnGap: 0.5, color: '#ff5d8f' },
 };
 
 // ---------------------------------------------------------------------------

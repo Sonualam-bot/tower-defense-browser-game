@@ -10,35 +10,45 @@
 // React creates one engine when the canvas mounts and calls dispose() when it
 // unmounts. Nothing else is needed to manage its lifecycle.
 
-import { MAX_DEVICE_PIXEL_RATIO } from './config';
+import { MAX_DEVICE_PIXEL_RATIO, TOTAL_WAVES } from './config';
 import { createLoop, type GameLoop } from './loop';
 import { computeViewport, renderFrame, screenToWorld, type Viewport } from './rendering/renderer';
 import { createInitialState } from './state';
-import {
-  damageEnemy,
-  findEnemyAt,
-  moveEnemies,
-  removeInactiveEnemies,
-  spawnEnemy,
-} from './systems/enemySystem';
-import type { EnemyType, GameState } from './types';
+import { awardKill } from './systems/economy';
+import { damageEnemy, findEnemyAt, moveEnemies, removeInactiveEnemies } from './systems/enemySystem';
+import { isGameOver, startNextWave, updateWaves } from './systems/waveSystem';
+import type { GamePhase, GameState } from './types';
 
-/** The few numbers React needs. Plain values, copied out of the engine. */
+/**
+ * The few values React needs. Plain numbers/strings copied out of the engine.
+ * Only primitives, so "did anything change?" is a simple field comparison.
+ */
 export interface HudSnapshot {
+  phase: GamePhase;
+  wave: number;
+  totalWaves: number;
+  waveLabel: string | null;
+  /** Whole seconds left in the build countdown (0 outside build phase). */
+  buildSecondsLeft: number;
   baseHealth: number;
   maxBaseHealth: number;
+  credits: number;
+  score: number;
   enemyCount: number;
+}
+
+function snapshotsEqual(a: HudSnapshot, b: HudSnapshot): boolean {
+  for (const key of Object.keys(a) as (keyof HudSnapshot)[]) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
 }
 
 /** React re-renders at most this often, however fast the game runs. */
 const HUD_INTERVAL_MS = 100;
 
-// TEMPORARY (Milestone 2 only): no waves yet, so spawn a repeating demo
-// sequence. Milestone 3 replaces this with the wave system.
-const DEMO_SPAWN_ORDER: EnemyType[] = ['scout', 'grunt', 'runner', 'tank'];
-const DEMO_SPAWN_INTERVAL = 1.5; // seconds of simulation time
-// TEMPORARY (Milestone 2 only): clicking an enemy damages it, so death can be
-// tested before towers exist (Milestone 4).
+// TEMPORARY (until Milestone 4): clicking an enemy damages it, so death and
+// kill rewards can be tested before towers exist.
 const DEBUG_CLICK_DAMAGE = 30;
 
 export class GameEngine {
@@ -48,9 +58,6 @@ export class GameEngine {
   private readonly onHudUpdate: (snapshot: HudSnapshot) => void;
   private state: GameState;
   private viewport: Viewport;
-
-  private demoSpawnTimer = 0;
-  private demoSpawnIndex = 0;
 
   // Simple FPS counter: count rendered frames over a half-second window.
   private fps = 0;
@@ -121,31 +128,36 @@ export class GameEngine {
     this.render(1);
   }
 
+  // ---- Commands from the UI ------------------------------------------------
+  // React never edits game state directly; it calls these methods. Each one
+  // validates the request against the current state.
+
+  /** "Start next wave now" button. Ignored unless we are in the build phase. */
+  startNextWave(): void {
+    if (startNextWave(this.state)) this.publishHud(true);
+  }
+
   /** Pointer input, in CSS pixels relative to the canvas's top-left corner. */
   handlePointerDown(cssX: number, cssY: number): void {
+    if (isGameOver(this.state)) return;
     const world = screenToWorld(this.viewport, cssX, cssY);
     const enemy = findEnemyAt(this.state, world.x, world.y);
-    if (enemy) damageEnemy(enemy, DEBUG_CLICK_DAMAGE);
+    if (enemy && damageEnemy(enemy, DEBUG_CLICK_DAMAGE)) {
+      awardKill(this.state, enemy);
+    }
   }
 
   // -------------------------------------------------------------------------
 
   /** Advances the simulation by exactly one fixed step. Order matters. */
   private update(dt: number): void {
-    this.state.time += dt;
-    this.runDemoSpawner(dt);
-    moveEnemies(this.state, dt);
-    removeInactiveEnemies(this.state); // always last: clean up this step's deaths/leaks
-  }
+    // Victory/defeat freezes the simulation; rendering continues.
+    if (isGameOver(this.state)) return;
 
-  private runDemoSpawner(dt: number): void {
-    if (this.state.baseHealth <= 0) return; // base destroyed, so stop the demo
-    this.demoSpawnTimer -= dt;
-    if (this.demoSpawnTimer <= 0) {
-      spawnEnemy(this.state, DEMO_SPAWN_ORDER[this.demoSpawnIndex % DEMO_SPAWN_ORDER.length]);
-      this.demoSpawnIndex++;
-      this.demoSpawnTimer += DEMO_SPAWN_INTERVAL;
-    }
+    this.state.time += dt;
+    moveEnemies(this.state, dt); // may leak enemies into the base
+    removeInactiveEnemies(this.state); // drop this step's deaths/leaks...
+    updateWaves(this.state, dt); // ...so the wave system sees an accurate count
   }
 
   private render(alpha: number): void {
@@ -162,21 +174,20 @@ export class GameEngine {
     if (!force && now - this.lastHudTime < HUD_INTERVAL_MS) return;
     this.lastHudTime = now;
 
+    const s = this.state;
     const next: HudSnapshot = {
-      baseHealth: this.state.baseHealth,
-      maxBaseHealth: this.state.maxBaseHealth,
-      enemyCount: this.state.enemies.length,
+      phase: s.phase,
+      wave: s.wave,
+      totalWaves: TOTAL_WAVES,
+      waveLabel: s.currentWave?.label ?? null,
+      buildSecondsLeft: s.phase === 'build' ? Math.ceil(s.buildTimer) : 0,
+      baseHealth: s.baseHealth,
+      maxBaseHealth: s.maxBaseHealth,
+      credits: s.credits,
+      score: s.score,
+      enemyCount: s.enemies.length,
     };
-    const prev = this.lastHud;
-    if (
-      !force &&
-      prev &&
-      prev.baseHealth === next.baseHealth &&
-      prev.maxBaseHealth === next.maxBaseHealth &&
-      prev.enemyCount === next.enemyCount
-    ) {
-      return;
-    }
+    if (!force && this.lastHud && snapshotsEqual(this.lastHud, next)) return;
     this.lastHud = next;
     this.onHudUpdate(next);
   }

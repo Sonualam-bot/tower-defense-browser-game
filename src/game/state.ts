@@ -1,4 +1,4 @@
-import { BASE_MAX_HEALTH } from './config';
+import { BASE_MAX_HEALTH, FIRST_BUILD_TIME, STARTING_CREDITS } from './config';
 import type { GameState } from './types';
 
 /** Builds a fresh game state. Restart (Milestone 5) will simply call this again. */
@@ -9,5 +9,15 @@ export function createInitialState(): GameState {
     maxBaseHealth: BASE_MAX_HEALTH,
     enemies: [],
     nextEntityId: 1,
+
+    credits: STARTING_CREDITS,
+    score: 0,
+
+    phase: 'build',
+    wave: 0,
+    buildTimer: FIRST_BUILD_TIME,
+    currentWave: null,
+    spawnIndex: 0,
+    spawnTimer: 0,
   };
 }

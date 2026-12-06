@@ -6,20 +6,28 @@ interface GameHUDProps {
 
 /** Top bar. Pure display of the latest engine snapshot. */
 export function GameHUD({ snapshot }: GameHUDProps) {
-  const health = snapshot ? `${snapshot.baseHealth} / ${snapshot.maxBaseHealth}` : '—';
-  const low = snapshot !== null && snapshot.baseHealth <= snapshot.maxBaseHealth * 0.3;
+  if (!snapshot) return <div className="hud-stats" />;
+
+  const low = snapshot.baseHealth <= snapshot.maxBaseHealth * 0.3;
+  const wave = snapshot.wave === 0 ? '—' : `${snapshot.wave} / ${snapshot.totalWaves}`;
 
   return (
     <div className="hud-stats">
       <span className={low ? 'stat stat-danger' : 'stat'} data-testid="base-health">
-        Base <strong>{health}</strong>
+        Base <strong>{`${snapshot.baseHealth} / ${snapshot.maxBaseHealth}`}</strong>
+      </span>
+      <span className="stat" data-testid="credits">
+        Credits <strong>{snapshot.credits}</strong>
+      </span>
+      <span className="stat" data-testid="score">
+        Score <strong>{snapshot.score}</strong>
+      </span>
+      <span className="stat" data-testid="wave">
+        Wave <strong>{wave}</strong>
       </span>
       <span className="stat" data-testid="enemy-count">
-        Enemies <strong>{snapshot?.enemyCount ?? '—'}</strong>
+        Enemies <strong>{snapshot.enemyCount}</strong>
       </span>
-      <span className="stat muted">Credits —</span>
-      <span className="stat muted">Score —</span>
-      <span className="stat muted">Wave —</span>
     </div>
   );
 }

@@ -7,9 +7,13 @@
 import { ENEMY_STATS, PATH_WAYPOINTS } from '../config';
 import type { Enemy, EnemyType, GameState } from '../types';
 
-/** Creates an enemy at the start of the path and adds it to the game. */
-export function spawnEnemy(state: GameState, type: EnemyType): Enemy {
+/**
+ * Creates an enemy at the start of the path and adds it to the game.
+ * `healthMultiplier` comes from the wave, which is how later waves get tougher.
+ */
+export function spawnEnemy(state: GameState, type: EnemyType, healthMultiplier = 1): Enemy {
   const stats = ENEMY_STATS[type];
+  const maxHealth = Math.round(stats.maxHealth * healthMultiplier);
   const start = PATH_WAYPOINTS[0];
   const enemy: Enemy = {
     id: state.nextEntityId++,
@@ -20,10 +24,12 @@ export function spawnEnemy(state: GameState, type: EnemyType): Enemy {
     prevY: start.y,
     pathIndex: 1, // already standing on waypoint 0, so walk towards waypoint 1
     speed: stats.speed,
-    health: stats.maxHealth,
-    maxHealth: stats.maxHealth,
+    health: maxHealth,
+    maxHealth,
     radius: stats.radius,
     baseDamage: stats.baseDamage,
+    reward: stats.reward,
+    scoreValue: stats.scoreValue,
     active: true,
   };
   state.enemies.push(enemy);
@@ -80,8 +86,8 @@ function leakEnemy(state: GameState, enemy: Enemy): void {
 }
 
 /**
- * Applies damage. Returns true only on the hit that kills the enemy, so a
- * caller can award a kill exactly once (rewards come in Milestone 3).
+ * Applies damage. Returns true only on the hit that kills the enemy, so the
+ * caller can award the kill (see economy.awardKill) exactly once.
  */
 export function damageEnemy(enemy: Enemy, amount: number): boolean {
   if (!enemy.active) return false; // already dead or leaked

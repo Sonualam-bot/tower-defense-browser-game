@@ -171,3 +171,55 @@ p {
     gap: 12px;
   }
 }
+
+/* ---------- Wave controls ---------- */
+.wave-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  color: #04121a;
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  background: #2a3556;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.wave-status {
+  font-variant-numeric: tabular-nums;
+}
+
+.phase-victory {
+  color: #5dff9b;
+  font-weight: 600;
+}
+
+.phase-defeat {
+  color: #ff6b6b;
+  font-weight: 600;
+}
+
+.hint {
+  margin-left: auto;
+}

@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { GameCanvas } from './components/GameCanvas';
 import { GameHUD } from './components/GameHUD';
-import type { HudSnapshot } from './game/engine';
+import { WaveControls } from './components/WaveControls';
+import type { GameEngine, HudSnapshot } from './game/engine';
 
-// The layout shell from the wireframe. Side panels are still placeholders;
-// they become real components (TowerShop, TowerUpgradePanel, controls) in
-// later milestones.
+// Data flow between React and the engine:
+//   commands DOWN:   UI event -> engineRef.current.someCommand()
+//   snapshots UP:    engine -> onHudUpdate(snapshot) at most ~10x per second
+// React never mutates game state and never holds enemies in state.
 export default function App() {
-  // The ONLY game data React holds: a small snapshot, refreshed at most
-  // ~10 times per second. Enemies themselves never enter React state.
+  const engineRef = useRef<GameEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
 
   return (
@@ -24,7 +25,7 @@ export default function App() {
       </aside>
 
       <main className="board">
-        <GameCanvas onHudUpdate={setHud} />
+        <GameCanvas engineRef={engineRef} onHudUpdate={setHud} />
       </main>
 
       <aside className="panel selected">
@@ -33,9 +34,7 @@ export default function App() {
       </aside>
 
       <footer className="panel controls">
-        <p className="muted">
-          Demo mode: enemies spawn on a loop. Click an enemy to damage it (temporary until towers exist).
-        </p>
+        <WaveControls snapshot={hud} onStartWave={() => engineRef.current?.startNextWave()} />
       </footer>
     </div>
   );
