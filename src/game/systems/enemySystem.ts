@@ -23,6 +23,7 @@ export function spawnEnemy(state: GameState, type: EnemyType, healthMultiplier =
     prevX: start.x,
     prevY: start.y,
     pathIndex: 1, // already standing on waypoint 0, so walk towards waypoint 1
+    distanceTraveled: 0,
     speed: stats.speed,
     health: maxHealth,
     maxHealth,
@@ -46,7 +47,8 @@ export function moveEnemies(state: GameState, dt: number): void {
     enemy.prevY = enemy.y;
 
     // How far this enemy may travel during this step.
-    let remaining = enemy.speed * dt;
+    const travel = enemy.speed * dt;
+    let remaining = travel;
 
     // Walk towards waypoints, possibly passing several corners in one step.
     // Any distance left after reaching a corner is spent on the next segment,
@@ -72,6 +74,8 @@ export function moveEnemies(state: GameState, dt: number): void {
         remaining = 0;
       }
     }
+
+    enemy.distanceTraveled += travel - remaining;
 
     if (enemy.pathIndex >= PATH_WAYPOINTS.length) {
       leakEnemy(state, enemy);
@@ -109,19 +113,4 @@ export function damageEnemy(enemy: Enemy, amount: number): boolean {
  */
 export function removeInactiveEnemies(state: GameState): void {
   state.enemies = state.enemies.filter((e) => e.active);
-}
-
-/** Returns the top-most active enemy under a world point, or null. */
-export function findEnemyAt(state: GameState, x: number, y: number, padding = 4): Enemy | null {
-  // Iterate backwards: later enemies are drawn on top, so they win the click.
-  for (let i = state.enemies.length - 1; i >= 0; i--) {
-    const e = state.enemies[i];
-    if (!e.active) continue;
-    const r = e.radius + padding;
-    const dx = e.x - x;
-    const dy = e.y - y;
-    // Squared distance avoids a Math.sqrt per enemy.
-    if (dx * dx + dy * dy <= r * r) return e;
-  }
-  return null;
 }

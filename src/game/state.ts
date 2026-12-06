@@ -8,6 +8,9 @@ export function createInitialState(): GameState {
     baseHealth: BASE_MAX_HEALTH,
     maxBaseHealth: BASE_MAX_HEALTH,
     enemies: [],
+    towers: [],
+    projectiles: [],
+    effects: [],
     nextEntityId: 1,
 
     credits: STARTING_CREDITS,

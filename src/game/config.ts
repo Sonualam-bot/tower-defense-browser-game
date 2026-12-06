@@ -1,7 +1,7 @@
 // All tunable constants live here so balance/map changes never require
 // hunting through game logic.
 
-import type { EnemyType, Point } from './types';
+import type { EnemyType, Point, TowerType } from './types';
 
 // ---------------------------------------------------------------------------
 // World / map
@@ -18,7 +18,7 @@ export const WORLD_HEIGHT = CELL_SIZE * GRID_ROWS; // 720
 // Path waypoints in grid cells (col, row). Enemies will walk from the first
 // point to the last. The first point is just off-screen (col -1) so enemies
 // walk in from the edge instead of popping into existence on the map.
-const PATH_CELLS: ReadonlyArray<[number, number]> = [
+export const PATH_CELLS: ReadonlyArray<[number, number]> = [
   [-1, 3],
   [6, 3],
   [6, 13],
@@ -88,6 +88,89 @@ export const ENEMY_STATS: Record<EnemyType, EnemyStats> = {
 };
 
 // ---------------------------------------------------------------------------
+// Towers
+// ---------------------------------------------------------------------------
+export interface TowerConfig {
+  name: string;
+  description: string;
+  cost: number;
+  color: string;
+  // Level-1 stats; upgrades scale these (see towerStatsAt in towerSystem).
+  range: number;
+  damage: number;
+  /** Seconds between shots. */
+  fireInterval: number;
+  /** World units per second; 0 means the attack is instant (Tesla). */
+  projectileSpeed: number;
+  /** Cannon only: area damage radius around the impact point. */
+  splashRadius: number;
+  /** Tesla only: how many enemies one shot can hit in total. */
+  chainCount: number;
+  /** Tesla only: max jump distance from one enemy to the next. */
+  chainRange: number;
+}
+
+export const TOWER_TYPES: Record<TowerType, TowerConfig> = {
+  pulse: {
+    name: 'Pulse',
+    description: 'Cheap and fast. Single target.',
+    cost: 50,
+    color: '#3de0ff',
+    range: 115,
+    damage: 14,
+    fireInterval: 0.4,
+    projectileSpeed: 520,
+    splashRadius: 0,
+    chainCount: 0,
+    chainRange: 0,
+  },
+  cannon: {
+    name: 'Cannon',
+    description: 'Slow, heavy shells. Splash damage.',
+    cost: 100,
+    color: '#ffb547',
+    range: 135,
+    damage: 45,
+    fireInterval: 1.5,
+    projectileSpeed: 300,
+    splashRadius: 60,
+    chainCount: 0,
+    chainRange: 0,
+  },
+  tesla: {
+    name: 'Tesla',
+    description: 'Instant lightning that chains between enemies.',
+    cost: 125,
+    color: '#c58cff',
+    range: 105,
+    damage: 22,
+    fireInterval: 1.0,
+    projectileSpeed: 0,
+    splashRadius: 0,
+    chainCount: 3,
+    chainRange: 85,
+  },
+};
+
+export const TOWER_ORDER: TowerType[] = ['pulse', 'cannon', 'tesla'];
+
+export const MAX_TOWER_LEVEL = 3;
+/** Per level above 1. Upgrades improve several stats, with simple rules. */
+export const UPGRADE_DAMAGE_FACTOR = 1.5; // x1.5 damage per level
+export const UPGRADE_RANGE_FACTOR = 1.12; // +12% range per level
+export const UPGRADE_INTERVAL_FACTOR = 0.88; // 12% faster firing per level
+/** Each Tesla upgrade adds one more chain jump. */
+export const UPGRADE_EXTRA_CHAINS = 1;
+/** Cost to go from `level` to `level + 1`. */
+export function upgradeCost(type: TowerType, level: number): number {
+  return Math.round(TOWER_TYPES[type].cost * 0.75 * level);
+}
+/** Selling refunds this share of everything spent on the tower. */
+export const SELL_REFUND_RATIO = 0.7;
+/** Tesla damage multiplier per jump (each jump hits weaker). */
+export const TESLA_FALLOFF = 0.8;
+
+// ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
 // High-DPI screens can have devicePixelRatio 3+, which means 9x the pixels to
@@ -109,4 +192,12 @@ export const COLORS = {
   healthBarBack: 'rgba(0, 0, 0, 0.6)',
   healthBarHigh: '#5dff9b',
   healthBarLow: '#ff5d5d',
+  validPlacement: 'rgba(93, 255, 155, 0.25)',
+  invalidPlacement: 'rgba(255, 93, 93, 0.3)',
+  rangeFill: 'rgba(120, 200, 255, 0.08)',
+  rangeStroke: 'rgba(120, 200, 255, 0.5)',
+  selection: '#ffffff',
+  towerBase: '#1b2547',
+  bolt: '#e3c8ff',
+  explosion: '#ffb547',
 } as const;

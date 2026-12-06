@@ -119,37 +119,86 @@ try {
     check('[game] starts with 150 credits', (await num('credits')) === 150, await text('credits'));
     check('[game] build countdown shown', /Wave 1 begins in 1[45]s/.test(await text('wave-status')), await text('wave-status'));
 
+    // Screen position of a grid cell's centre (same maths as the renderer).
+    const clickCell = async (col, row) => {
+      const pt = await page.evaluate(([c, r]) => {
+        const rect = document.querySelector('canvas').getBoundingClientRect();
+        const scale = Math.min(rect.width / 1280, rect.height / 720);
+        const ox = (rect.width - 1280 * scale) / 2;
+        const oy = (rect.height - 720 * scale) / 2;
+        return { x: rect.left + ox + (c * 40 + 20) * scale, y: rect.top + oy + (r * 40 + 20) * scale };
+      }, [col, row]);
+      await page.mouse.click(pt.x, pt.y);
+      await page.clock.runFor(150);
+    };
+
+    // Invalid placement on the path: feedback, no charge.
+    await page.getByTestId('shop-pulse').click();
+    await clickCell(6, 8);
+    check('[towers] building on the path is refused with a message',
+      (await num('credits')) === 150 && /path/i.test(await text('notice')), await text('notice'));
+
+    // Valid placements.
+    await clickCell(3, 4);
+    check('[towers] placing a Pulse costs 50', (await num('credits')) === 100, await text('credits'));
+    await page.getByTestId('shop-pulse').click();
+    await clickCell(7, 6);
+    check('[towers] second Pulse costs 50', (await num('credits')) === 50, await text('credits'));
+
+    const panel = async () => (await page.getByTestId('selected-panel').innerText()).replace(/\s+/g, ' ');
+    const isPlacing = () => page.getByTestId('cancel-placement').isVisible();
+
+    // Escape and the Cancel button both leave placement mode.
+    await page.getByTestId('shop-pulse').click();
+    await page.keyboard.press('Escape');
+    await page.clock.runFor(150);
+    check('[towers] Escape cancels placement mode', !(await isPlacing()));
+    await page.getByTestId('shop-pulse').click();
+    await page.getByTestId('cancel-placement').click();
+    await page.clock.runFor(150);
+    check('[towers] Cancel button cancels placement mode', !(await isPlacing()));
+
+    // The reported issue: while placing, click an EXISTING tower -> placement
+    // is cancelled and that tower is selected (ready to upgrade), no charge.
+    await page.getByTestId('shop-pulse').click();
+    await clickCell(3, 4);
+    check('[towers] clicking an existing tower while placing selects it instead',
+      !(await isPlacing()) && /Pulse.*Level 1 \/ 3/.test(await panel()) && (await num('credits')) === 50,
+      `${await panel()} | ${await text('credits')}`);
+    await page.getByTestId('upgrade').click();
+    await page.clock.runFor(150);
+    check('[towers] upgrade costs 38 and raises the level',
+      (await num('credits')) === 12 && /Level 2 \/ 3/.test(await panel()), `${await text('credits')} | ${await panel()}`);
+    await page.getByTestId('sell').click();
+    await page.clock.runFor(150);
+    check('[towers] selling refunds 70% of 88 = 61', (await num('credits')) === 73, await text('credits'));
+
+    await page.getByTestId('shop-pulse').click();
+    await clickCell(3, 4);
+    check('[towers] can rebuild on the freed cell', (await num('credits')) === 23, await text('credits'));
+
+    await clickCell(3, 4);
+    await page.keyboard.press('Escape');
+    await page.clock.runFor(150);
+    check('[towers] Escape deselects the selected tower', !(await page.getByTestId('selected-panel').isVisible()));
+
+    // Fight wave 1 with two Pulse towers.
     await startButton.click();
     await page.clock.runFor(200);
     check('[game] "Start wave" button starts wave 1', (await text('wave')).includes('1 / 50') && (await startButton.isDisabled()), await text('wave-status'));
+    await page.clock.runFor(6000);
+    await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/combat.png` : 'smoke-combat.png' });
+    // Advance in 1 s slices and stop as soon as wave 1 is cleared. A fixed
+    // long jump would let wave 2's countdown expire and auto-start it.
+    for (let i = 0; i < 60 && !/Wave 2 begins in/.test(await text('wave-status')); i++) {
+      await page.clock.runFor(1000);
+    }
 
-    // The first scout spawns 0.5 s after the wave starts and walks at 85
-    // units/s. At 2.5 s it is ~170 units along the first segment (world y 140).
-    // Two clicks of 30 damage kill it (scout: 40 hp).
-    await page.clock.runFor(2300);
-    const target = await page.evaluate(() => {
-      const r = document.querySelector('canvas').getBoundingClientRect();
-      const scale = Math.min(r.width / 1280, r.height / 720);
-      const ox = (r.width - 1280 * scale) / 2;
-      const oy = (r.height - 720 * scale) / 2;
-      const worldX = -20 + 85 * 2.0;
-      return { x: r.left + ox + worldX * scale, y: r.top + oy + 140 * scale };
-    });
-    await page.mouse.click(target.x, target.y);
-    await page.clock.runFor(16);
-    await page.mouse.click(target.x, target.y);
-    await page.clock.runFor(300);
-    check('[game] kill awards 5 credits and 10 score', (await num('credits')) === 155 && (await num('score')) === 10,
-      `${await text('credits')}, ${await text('score')}`);
-
-    // The other 5 scouts leak (1 damage each). Then the wave is cleared:
-    // +44 credits (20 + 4 x 1), +100 score, and the next countdown begins.
-    await page.clock.runFor(40_000);
-    check('[game] leaks reduce base health (5 scouts leaked)', (await text('base-health')).endsWith('15 / 20'), await text('base-health'));
-    check('[game] wave cleared: bonus paid, back to build phase',
-      (await num('credits')) === 155 + 24 && (await num('score')) === 110 && /Wave 2 begins in/.test(await text('wave-status')),
+    // 6 scouts x 5 credits + wave bonus 24 = 54 -> 23 + 54 = 77
+    check('[game] towers clear wave 1 with no leaks', (await text('base-health')).endsWith('20 / 20'), await text('base-health'));
+    check('[game] kills + wave bonus paid exactly (23 + 30 + 24 = 77)',
+      (await num('credits')) === 77 && (await num('score')) === 160 && /Wave 2 begins in/.test(await text('wave-status')),
       `${await text('credits')}, ${await text('score')}, ${await text('wave-status')}`);
-    await page.screenshot({ path: process.env.SHOT_DIR ? `${process.env.SHOT_DIR}/gameplay.png` : 'smoke-gameplay.png' });
 
     check('[game] no page errors', errors.length === 0, errors.join(' | '));
     await context.close();

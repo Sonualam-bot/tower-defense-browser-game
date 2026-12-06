@@ -4,25 +4,59 @@
 //   - owns the game state (the single source of truth for the simulation)
 //   - owns the one game loop
 //   - owns the canvas sizing and hands drawing to the renderer
-//   - translates input into world coordinates
+//   - turns input and UI commands into validated state changes
 //   - publishes small, infrequent HUD snapshots for React
 //
 // React creates one engine when the canvas mounts and calls dispose() when it
 // unmounts. Nothing else is needed to manage its lifecycle.
 
-import { MAX_DEVICE_PIXEL_RATIO, TOTAL_WAVES } from './config';
+import { MAX_DEVICE_PIXEL_RATIO, MAX_TOWER_LEVEL, TOTAL_WAVES, TOWER_TYPES } from './config';
 import { createLoop, type GameLoop } from './loop';
-import { computeViewport, renderFrame, screenToWorld, type Viewport } from './rendering/renderer';
+import { worldToCell } from './map';
+import {
+  computeViewport,
+  renderFrame,
+  screenToWorld,
+  type RenderUi,
+  type Viewport,
+} from './rendering/renderer';
 import { createInitialState } from './state';
-import { awardKill } from './systems/economy';
-import { damageEnemy, findEnemyAt, moveEnemies, removeInactiveEnemies } from './systems/enemySystem';
+import { moveEnemies, removeInactiveEnemies } from './systems/enemySystem';
+import { moveProjectiles, removeInactiveProjectiles, updateEffects } from './systems/projectileSystem';
+import {
+  checkPlacement,
+  findTowerById,
+  nextUpgradeCost,
+  placeTower,
+  sellTower,
+  sellValue,
+  towerAtCell,
+  updateTowers,
+  upgradeTower,
+  type PlacementResult,
+} from './systems/towerSystem';
 import { isGameOver, startNextWave, updateWaves } from './systems/waveSystem';
-import type { GamePhase, GameState } from './types';
+import type { GamePhase, GameState, Point, TowerType } from './types';
 
-/**
- * The few values React needs. Plain numbers/strings copied out of the engine.
- * Only primitives, so "did anything change?" is a simple field comparison.
- */
+/** What the upgrade panel shows about the selected tower. */
+export interface SelectedTowerInfo {
+  id: number;
+  type: TowerType;
+  name: string;
+  level: number;
+  maxLevel: number;
+  damage: number;
+  range: number;
+  /** Shots per second. */
+  fireRate: number;
+  splashRadius: number;
+  chainCount: number;
+  /** null at max level. */
+  upgradeCost: number | null;
+  sellValue: number;
+}
+
+/** The values React needs, copied out of the engine. */
 export interface HudSnapshot {
   phase: GamePhase;
   wave: number;
@@ -35,21 +69,23 @@ export interface HudSnapshot {
   credits: number;
   score: number;
   enemyCount: number;
-}
-
-function snapshotsEqual(a: HudSnapshot, b: HudSnapshot): boolean {
-  for (const key of Object.keys(a) as (keyof HudSnapshot)[]) {
-    if (a[key] !== b[key]) return false;
-  }
-  return true;
+  /** Tower type currently being placed, if any. */
+  placingType: TowerType | null;
+  selected: SelectedTowerInfo | null;
+  /** Short feedback message for the player (e.g. "Can't build on the path"). */
+  notice: string | null;
 }
 
 /** React re-renders at most this often, however fast the game runs. */
 const HUD_INTERVAL_MS = 100;
+const NOTICE_DURATION_MS = 1800;
 
-// TEMPORARY (until Milestone 4): clicking an enemy damages it, so death and
-// kill rewards can be tested before towers exist.
-const DEBUG_CLICK_DAMAGE = 30;
+const PLACEMENT_MESSAGES: Record<Exclude<PlacementResult, { ok: true }>['reason'], string> = {
+  outside: 'Towers must be placed on the battlefield.',
+  path: "Can't build on the path.",
+  occupied: 'That cell already has a tower.',
+  credits: 'Not enough credits.',
+};
 
 export class GameEngine {
   private readonly canvas: HTMLCanvasElement;
@@ -59,12 +95,20 @@ export class GameEngine {
   private state: GameState;
   private viewport: Viewport;
 
+  // Interaction state: what the player is doing right now. It affects input
+  // and drawing but is NOT part of the simulation, so it lives outside GameState.
+  private placingType: TowerType | null = null;
+  private hoverWorld: Point | null = null;
+  private selectedTowerId: number | null = null;
+  private notice: string | null = null;
+  private noticeUntil = 0;
+
   // Simple FPS counter: count rendered frames over a half-second window.
   private fps = 0;
   private fpsFrameCount = 0;
   private fpsWindowStart = performance.now();
 
-  private lastHud: HudSnapshot | null = null;
+  private lastHudJson = '';
   private lastHudTime = 0;
 
   constructor(canvas: HTMLCanvasElement, onHudUpdate: (snapshot: HudSnapshot) => void) {
@@ -137,14 +181,80 @@ export class GameEngine {
     if (startNextWave(this.state)) this.publishHud(true);
   }
 
-  /** Pointer input, in CSS pixels relative to the canvas's top-left corner. */
+  /** Shop button: enter placement mode for a type (clicking it again cancels). */
+  togglePlacement(type: TowerType): void {
+    if (isGameOver(this.state)) return;
+    if (this.placingType === type) {
+      this.placingType = null;
+    } else if (this.state.credits < TOWER_TYPES[type].cost) {
+      this.showNotice(PLACEMENT_MESSAGES.credits);
+    } else {
+      this.placingType = type;
+      this.selectedTowerId = null;
+    }
+    this.publishHud(true);
+  }
+
+  /**
+   * Escape / right-click / the shop's Cancel button. Backs out one level:
+   * if placing, stop placing; otherwise, clear the tower selection.
+   */
+  cancelAction(): void {
+    if (this.placingType) this.placingType = null;
+    else this.selectedTowerId = null;
+    this.publishHud(true);
+  }
+
+  upgradeSelected(): void {
+    if (this.selectedTowerId === null || isGameOver(this.state)) return;
+    const result = upgradeTower(this.state, this.selectedTowerId);
+    if (!result.ok && result.reason === 'credits') this.showNotice('Not enough credits to upgrade.');
+    this.publishHud(true);
+  }
+
+  sellSelected(): void {
+    if (this.selectedTowerId === null || isGameOver(this.state)) return;
+    const refund = sellTower(this.state, this.selectedTowerId);
+    this.selectedTowerId = null;
+    this.showNotice(`Tower sold for ${refund} credits.`);
+    this.publishHud(true);
+  }
+
+  // ---- Pointer input (CSS pixels relative to the canvas) -------------------
+
+  handlePointerMove(cssX: number, cssY: number): void {
+    this.hoverWorld = screenToWorld(this.viewport, cssX, cssY);
+  }
+
+  handlePointerLeave(): void {
+    this.hoverWorld = null;
+  }
+
   handlePointerDown(cssX: number, cssY: number): void {
     if (isGameOver(this.state)) return;
     const world = screenToWorld(this.viewport, cssX, cssY);
-    const enemy = findEnemyAt(this.state, world.x, world.y);
-    if (enemy && damageEnemy(enemy, DEBUG_CLICK_DAMAGE)) {
-      awardKill(this.state, enemy);
+    this.hoverWorld = world;
+    const { col, row } = worldToCell(world.x, world.y);
+
+    const existing = towerAtCell(this.state, col, row);
+
+    if (this.placingType && existing) {
+      // Clicking a tower while placing means "I changed my mind, show me this
+      // one": leave placement mode and select it (e.g. to upgrade it).
+      this.placingType = null;
+      this.selectedTowerId = existing.id;
+    } else if (this.placingType) {
+      const result = placeTower(this.state, this.placingType, col, row);
+      if (result.ok) {
+        this.placingType = null; // one placement per shop click
+      } else {
+        this.showNotice(PLACEMENT_MESSAGES[result.reason]);
+      }
+    } else {
+      // Not placing: clicking a tower selects it; clicking anywhere else deselects.
+      this.selectedTowerId = existing?.id ?? null;
     }
+    this.publishHud(true);
   }
 
   // -------------------------------------------------------------------------
@@ -154,25 +264,71 @@ export class GameEngine {
     // Victory/defeat freezes the simulation; rendering continues.
     if (isGameOver(this.state)) return;
 
-    this.state.time += dt;
-    moveEnemies(this.state, dt); // may leak enemies into the base
-    removeInactiveEnemies(this.state); // drop this step's deaths/leaks...
-    updateWaves(this.state, dt); // ...so the wave system sees an accurate count
+    const s = this.state;
+    s.time += dt;
+    moveEnemies(s, dt); // 1. enemies walk (may leak into the base)
+    updateTowers(s, dt); // 2. towers pick targets and fire
+    moveProjectiles(s, dt); // 3. projectiles fly and hit
+    updateEffects(s, dt); // 4. visual effects fade
+    removeInactiveEnemies(s); // 5. drop this step's dead/leaked enemies...
+    removeInactiveProjectiles(s);
+    updateWaves(s, dt); // 6. ...so the wave system sees an accurate count
   }
 
   private render(alpha: number): void {
-    renderFrame(this.ctx, this.viewport, this.state, alpha, { fps: this.fps });
+    renderFrame(this.ctx, this.viewport, this.state, alpha, this.buildRenderUi(), { fps: this.fps });
+  }
+
+  private buildRenderUi(): RenderUi {
+    let ghost: RenderUi['ghost'] = null;
+    if (this.placingType && this.hoverWorld) {
+      const { col, row } = worldToCell(this.hoverWorld.x, this.hoverWorld.y);
+      ghost = {
+        type: this.placingType,
+        col,
+        row,
+        valid: checkPlacement(this.state, this.placingType, col, row).ok,
+      };
+    }
+    return { ghost, selectedTowerId: this.selectedTowerId };
+  }
+
+  private showNotice(text: string): void {
+    this.notice = text;
+    this.noticeUntil = performance.now() + NOTICE_DURATION_MS;
+  }
+
+  private selectedInfo(): SelectedTowerInfo | null {
+    if (this.selectedTowerId === null) return null;
+    const tower = findTowerById(this.state, this.selectedTowerId);
+    if (!tower) return null;
+    return {
+      id: tower.id,
+      type: tower.type,
+      name: TOWER_TYPES[tower.type].name,
+      level: tower.level,
+      maxLevel: MAX_TOWER_LEVEL,
+      damage: Math.round(tower.stats.damage),
+      range: Math.round(tower.stats.range),
+      fireRate: Math.round((1 / tower.stats.fireInterval) * 100) / 100,
+      splashRadius: Math.round(tower.stats.splashRadius),
+      chainCount: tower.stats.chainCount,
+      upgradeCost: nextUpgradeCost(tower),
+      sellValue: sellValue(tower),
+    };
   }
 
   /**
-   * Sends React a snapshot at most every HUD_INTERVAL_MS, and only if a value
-   * actually changed. This keeps React work at a few renders per second at
-   * most, no matter how many entities are moving.
+   * Sends React a snapshot at most every HUD_INTERVAL_MS, and only if
+   * something actually changed. The snapshot is small, so comparing its JSON
+   * text is a simple, reliable "did anything change?" check.
    */
   private publishHud(force = false): void {
     const now = performance.now();
     if (!force && now - this.lastHudTime < HUD_INTERVAL_MS) return;
     this.lastHudTime = now;
+
+    if (this.notice && now > this.noticeUntil) this.notice = null;
 
     const s = this.state;
     const next: HudSnapshot = {
@@ -186,9 +342,13 @@ export class GameEngine {
       credits: s.credits,
       score: s.score,
       enemyCount: s.enemies.length,
+      placingType: this.placingType,
+      selected: this.selectedInfo(),
+      notice: this.notice,
     };
-    if (!force && this.lastHud && snapshotsEqual(this.lastHud, next)) return;
-    this.lastHud = next;
+    const json = JSON.stringify(next);
+    if (!force && json === this.lastHudJson) return;
+    this.lastHudJson = json;
     this.onHudUpdate(next);
   }
 

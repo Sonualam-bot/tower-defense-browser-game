@@ -9,10 +9,11 @@ import {
   GRID_COLS,
   GRID_ROWS,
   PATH_WAYPOINTS,
+  TOWER_TYPES,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from '../config';
-import type { Enemy, GameState, Point } from '../types';
+import type { Effect, Enemy, GameState, Point, Projectile, Tower, TowerType } from '../types';
 
 /**
  * How the fixed-size world maps onto the actual canvas.
@@ -62,12 +63,22 @@ export interface DebugInfo {
   fps: number;
 }
 
+/**
+ * Interaction state the renderer needs but the simulation does not:
+ * the placement preview and the current selection. The engine fills it in.
+ */
+export interface RenderUi {
+  ghost: { type: TowerType; col: number; row: number; valid: boolean } | null;
+  selectedTowerId: number | null;
+}
+
 /** Draws one complete frame. Called once per animation frame by the loop. */
 export function renderFrame(
   ctx: CanvasRenderingContext2D,
   viewport: Viewport,
   state: GameState,
   alpha: number,
+  ui: RenderUi,
   debug: DebugInfo,
 ): void {
   // 1. Clear the whole backing store in raw device pixels.
@@ -85,7 +96,16 @@ export function renderFrame(
   drawPath(ctx);
   drawSpawn(ctx);
   drawBase(ctx, state.time);
+
+  // Range circle under everything that moves, so it never hides enemies.
+  const selected = state.towers.find((t) => t.id === ui.selectedTowerId);
+  if (selected) drawRange(ctx, selected.x, selected.y, selected.stats.range);
+
+  drawTowers(ctx, state.towers, ui.selectedTowerId);
   drawEnemies(ctx, state.enemies, alpha);
+  drawProjectiles(ctx, state.projectiles, alpha);
+  drawEffects(ctx, state.effects);
+  if (ui.ghost) drawGhost(ctx, ui.ghost);
   drawDebug(ctx, debug);
 }
 
@@ -256,6 +276,134 @@ function drawHealthBar(
   ctx.fillRect(left - 1, y - 1, width + 2, 5);
   ctx.fillStyle = fraction > 0.35 ? COLORS.healthBarHigh : COLORS.healthBarLow;
   ctx.fillRect(left, y, width * fraction, 3);
+}
+
+// ---------------------------------------------------------------------------
+// Towers
+// ---------------------------------------------------------------------------
+
+function drawTowers(ctx: CanvasRenderingContext2D, towers: Tower[], selectedId: number | null): void {
+  for (const tower of towers) {
+    drawTowerBody(ctx, tower.type, tower.x, tower.y, tower.angle);
+    drawLevelPips(ctx, tower);
+    if (tower.id === selectedId) {
+      ctx.strokeStyle = COLORS.selection;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(tower.x - CELL_SIZE / 2 + 1, tower.y - CELL_SIZE / 2 + 1, CELL_SIZE - 2, CELL_SIZE - 2);
+    }
+  }
+}
+
+/** Shared by real towers and the placement ghost. Each type has its own silhouette. */
+function drawTowerBody(ctx: CanvasRenderingContext2D, type: TowerType, x: number, y: number, angle: number): void {
+  const color = TOWER_TYPES[type].color;
+
+  // Square plinth, the same for every tower.
+  ctx.fillStyle = COLORS.towerBase;
+  ctx.fillRect(x - 16, y - 16, 32, 32);
+
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  switch (type) {
+    case 'pulse': // round turret with a thin barrel
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(angle) * 17, y + Math.sin(angle) * 17);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 9, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'cannon': // chunky octagon with a thick barrel
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(angle) * 18, y + Math.sin(angle) * 18);
+      ctx.stroke();
+      ctx.beginPath();
+      polygon(ctx, x, y, 12, 8, Math.PI / 8);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    case 'tesla': // diamond coil with a bright core (no barrel: attacks are instant)
+      ctx.beginPath();
+      polygon(ctx, x, y, 13, 4, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = COLORS.bolt;
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+  }
+}
+
+function drawLevelPips(ctx: CanvasRenderingContext2D, tower: Tower): void {
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < tower.level; i++) {
+    ctx.fillRect(tower.x - 13 + i * 6, tower.y + 11, 4, 4);
+  }
+}
+
+function drawRange(ctx: CanvasRenderingContext2D, x: number, y: number, range: number): void {
+  ctx.beginPath();
+  ctx.arc(x, y, range, 0, Math.PI * 2);
+  ctx.fillStyle = COLORS.rangeFill;
+  ctx.fill();
+  ctx.strokeStyle = COLORS.rangeStroke;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+function drawGhost(ctx: CanvasRenderingContext2D, ghost: NonNullable<RenderUi['ghost']>): void {
+  const x = ghost.col * CELL_SIZE + CELL_SIZE / 2;
+  const y = ghost.row * CELL_SIZE + CELL_SIZE / 2;
+  ctx.fillStyle = ghost.valid ? COLORS.validPlacement : COLORS.invalidPlacement;
+  ctx.fillRect(ghost.col * CELL_SIZE, ghost.row * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+  drawRange(ctx, x, y, TOWER_TYPES[ghost.type].range);
+  ctx.globalAlpha = ghost.valid ? 0.75 : 0.35;
+  drawTowerBody(ctx, ghost.type, x, y, -Math.PI / 2);
+  ctx.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Projectiles and effects
+// ---------------------------------------------------------------------------
+
+function drawProjectiles(ctx: CanvasRenderingContext2D, projectiles: Projectile[], alpha: number): void {
+  for (const p of projectiles) {
+    if (!p.active) continue;
+    const x = p.prevX + (p.x - p.prevX) * alpha;
+    const y = p.prevY + (p.y - p.prevY) * alpha;
+    ctx.fillStyle = TOWER_TYPES[p.kind].color;
+    ctx.beginPath();
+    ctx.arc(x, y, p.kind === 'cannon' ? 6 : 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawEffects(ctx: CanvasRenderingContext2D, effects: Effect[]): void {
+  for (const e of effects) {
+    const life = e.ttl / e.maxTtl; // 1 -> 0 as the effect fades
+    ctx.globalAlpha = life;
+    if (e.kind === 'bolt') {
+      ctx.strokeStyle = COLORS.bolt;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(e.points[0].x, e.points[0].y);
+      for (let i = 1; i < e.points.length; i++) ctx.lineTo(e.points[i].x, e.points[i].y);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = COLORS.explosion;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      // The ring grows outwards to the splash radius as it fades.
+      ctx.arc(e.x, e.y, e.radius * (1 - life * 0.6), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawDebug(ctx: CanvasRenderingContext2D, debug: DebugInfo): void {

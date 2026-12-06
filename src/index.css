@@ -223,3 +223,124 @@ button:disabled {
 .hint {
   margin-left: auto;
 }
+
+/* ---------- Tower shop ---------- */
+.shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shop-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  text-align: left;
+  background: #141f40;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  font-weight: 400;
+}
+
+.shop-item:hover:not(:disabled) {
+  border-color: var(--tower-color);
+  filter: none;
+}
+
+.shop-item-active {
+  border-color: var(--tower-color);
+  box-shadow: 0 0 0 1px var(--tower-color) inset;
+}
+
+.shop-item:disabled {
+  background: #111933;
+  opacity: 0.5;
+}
+
+.shop-item-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shop-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--tower-color);
+}
+
+.shop-name {
+  font-weight: 600;
+}
+
+.shop-cost {
+  margin-left: auto;
+  color: #ffd166;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-desc {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.shop-hint {
+  margin-top: 4px;
+}
+
+/* ---------- Upgrade panel ---------- */
+.upgrade-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.selected-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats dt {
+  color: var(--muted);
+}
+
+.stats dd {
+  margin: 0;
+  text-align: right;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+}
+
+/* ---------- Notice toast (over the battlefield) ---------- */
+.board {
+  position: relative;
+}
+
+.notice {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 48, 0.92);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 0.9rem;
+  pointer-events: none;
+}

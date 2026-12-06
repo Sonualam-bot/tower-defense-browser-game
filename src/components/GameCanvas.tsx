@@ -49,10 +49,19 @@ export function GameCanvas({ engineRef, onHudUpdate }: GameCanvasProps) {
 
     engine.start();
 
+    // Escape backs out of placement mode (or clears the selection). Listen on
+    // window so it works wherever focus is, and remove it on cleanup like
+    // everything else this effect sets up.
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') engine.cancelAction();
+    }
+    window.addEventListener('keydown', handleKeyDown);
+
     // Cleanup runs on unmount. In development, React StrictMode mounts,
     // unmounts and remounts every component on purpose. If this cleanup were
     // missing we would end up with TWO loops drawing to the same canvas.
     return () => {
+      window.removeEventListener('keydown', handleKeyDown);
       observer.disconnect();
       engine.dispose();
       engineRef.current = null;
@@ -61,11 +70,25 @@ export function GameCanvas({ engineRef, onHudUpdate }: GameCanvasProps) {
     // the hooks rule without ever re-running this effect.
   }, [engineRef]);
 
-  // One pointer handler for the whole battlefield. We only convert to
+  // Pointer handlers for the whole battlefield. We only convert to
   // canvas-relative CSS pixels here; the engine converts to world units.
-  function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
+  function toCanvas(event: PointerEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
-    engineRef.current?.handlePointerDown(event.clientX - rect.left, event.clientY - rect.top);
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    if (event.button === 2) {
+      engineRef.current?.cancelAction(); // right-click: cancel placement / deselect
+      return;
+    }
+    const p = toCanvas(event);
+    engineRef.current?.handlePointerDown(p.x, p.y);
+  }
+
+  function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    const p = toCanvas(event);
+    engineRef.current?.handlePointerMove(p.x, p.y);
   }
 
   return (
@@ -75,6 +98,9 @@ export function GameCanvas({ engineRef, onHudUpdate }: GameCanvasProps) {
         className="game-canvas"
         aria-label="Tower defense battlefield"
         onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={() => engineRef.current?.handlePointerLeave()}
+        onContextMenu={(e) => e.preventDefault()}
       />
     </div>
   );

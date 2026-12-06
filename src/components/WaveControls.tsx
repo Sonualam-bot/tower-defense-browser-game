@@ -37,7 +37,6 @@ export function WaveControls({ snapshot, onStartWave }: WaveControlsProps) {
       <span className={`wave-status phase-${phase}`} data-testid="wave-status">
         {status}
       </span>
-      <span className="muted hint">Temporary: click enemies to damage them (towers arrive in Milestone 4).</span>
     </div>
   );
 }

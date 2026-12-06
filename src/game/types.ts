@@ -6,6 +6,7 @@ export interface Point {
 }
 
 export type EnemyType = 'scout' | 'grunt' | 'tank' | 'runner';
+export type TowerType = 'pulse' | 'cannon' | 'tesla';
 
 export interface Enemy {
   /** Stable unique id. Towers will reference targets by id (Milestone 4). */
@@ -22,6 +23,8 @@ export interface Enemy {
   prevY: number;
   /** Index into PATH_WAYPOINTS of the waypoint this enemy is walking towards. */
   pathIndex: number;
+  /** Total distance walked. Towers target the enemy furthest along. */
+  distanceTraveled: number;
   /** World units per second. */
   speed: number;
   health: number;
@@ -35,6 +38,61 @@ export interface Enemy {
   /** False once the enemy died or leaked; it is removed at the end of the step. */
   active: boolean;
 }
+
+/** Combat stats for a tower at its current level (derived from config). */
+export interface TowerStats {
+  range: number;
+  damage: number;
+  fireInterval: number;
+  splashRadius: number;
+  chainCount: number;
+}
+
+export interface Tower {
+  id: number;
+  type: TowerType;
+  /** Grid cell the tower occupies. */
+  col: number;
+  row: number;
+  /** World position (centre of the cell). */
+  x: number;
+  y: number;
+  level: number;
+  /** Recomputed from config whenever the level changes. */
+  stats: TowerStats;
+  /** Seconds until the tower may fire again (0 = ready). */
+  cooldown: number;
+  /** Barrel direction in radians, for drawing. */
+  angle: number;
+  /** Purchase price plus all upgrades; the sell refund is based on this. */
+  totalSpent: number;
+}
+
+export interface Projectile {
+  id: number;
+  /** Which tower type fired it (decides what happens on impact). */
+  kind: TowerType;
+  x: number;
+  y: number;
+  prevX: number;
+  prevY: number;
+  /**
+   * Target enemy by id, not by object reference. Each step we look the id
+   * up; if the enemy is gone we fly to its last known position instead.
+   */
+  targetId: number;
+  targetX: number;
+  targetY: number;
+  speed: number;
+  damage: number;
+  splashRadius: number;
+  active: boolean;
+}
+
+/** Short-lived visuals created by combat (no gameplay effect). */
+export type Effect =
+  | { kind: 'bolt'; points: Point[]; ttl: number; maxTtl: number }
+  | { kind: 'explosion'; x: number; y: number; radius: number; ttl: number; maxTtl: number };
 
 /**
  * The game is a small state machine:
@@ -71,6 +129,9 @@ export interface GameState {
   baseHealth: number;
   maxBaseHealth: number;
   enemies: Enemy[];
+  towers: Tower[];
+  projectiles: Projectile[];
+  effects: Effect[];
 
   credits: number;
   score: number;

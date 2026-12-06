@@ -4,7 +4,6 @@ import { SIM_STEP_SECONDS, consumeFrameTime } from '../loop';
 import { createInitialState } from '../state';
 import {
   damageEnemy,
-  findEnemyAt,
   moveEnemies,
   removeInactiveEnemies,
   spawnEnemy,
@@ -167,18 +166,5 @@ describe('damageEnemy', () => {
     expect(e.x).toBe(x);
     removeInactiveEnemies(state);
     expect(state.enemies).toHaveLength(0);
-  });
-});
-
-describe('findEnemyAt', () => {
-  it('finds an enemy under the point, ignores misses and dead enemies', () => {
-    const state = createInitialState();
-    const e = spawnEnemy(state, 'grunt');
-    e.x = 300;
-    e.y = 300;
-    expect(findEnemyAt(state, 305, 305)).toBe(e);
-    expect(findEnemyAt(state, 400, 400)).toBeNull();
-    e.active = false;
-    expect(findEnemyAt(state, 300, 300)).toBeNull();
   });
 });
