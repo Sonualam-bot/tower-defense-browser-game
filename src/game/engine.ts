@@ -166,7 +166,7 @@ export class GameEngine {
   private lastHudTime = 0;
 
   // Performance instrumentation (Milestone 7).
-  private readonly perfReporting: boolean;
+  private perfReporting: boolean;
   private readonly frames = new FrameRing(240);
   private readonly benchmark: BenchmarkRunner;
   private perfCache: PerfSnapshot | null = null;
@@ -327,6 +327,13 @@ export class GameEngine {
   setOptimizations(flags: OptimizationFlags): void {
     this.optimizations = { ...flags };
     this.state.opt = { ...flags };
+    this.perfCache = null;
+    this.publishHud(true);
+  }
+
+  /** Opens/closes the benchmark panel's data feed without touching the game. */
+  setPerfReporting(on: boolean): void {
+    this.perfReporting = on;
     this.perfCache = null;
     this.publishHud(true);
   }

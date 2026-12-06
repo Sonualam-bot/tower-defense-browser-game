@@ -711,3 +711,15 @@ button.secondary {
     grid-template-columns: 190px minmax(0, 1fr) 300px;
   }
 }
+
+.bench-toggle {
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  margin-right: auto;
+  margin-left: 16px;
+}
+
+.bench-toggle-on {
+  border-color: var(--accent);
+  color: var(--accent);
+}

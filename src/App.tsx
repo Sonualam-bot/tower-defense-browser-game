@@ -13,18 +13,41 @@ import { SHORTCUTS, useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 //   commands DOWN:   UI event / key press -> engineRef.current.someCommand()
 //   snapshots UP:    engine -> onHudUpdate(snapshot) at most ~10x per second
 // React never mutates game state and never holds enemies in state.
-// Benchmark mode is opt-in via the URL (?bench), so players never see it.
+// The benchmark panel opens with the header button (or directly via ?bench).
 const BENCH_MODE = new URLSearchParams(window.location.search).has('bench');
 
 export default function App() {
   const engineRef = useRef<GameEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
+  const [benchOpen, setBenchOpen] = useState(BENCH_MODE);
   useKeyboardShortcuts(engineRef);
 
+  const toggleBenchmark = () => {
+    const engine = engineRef.current;
+    const open = !benchOpen;
+    setBenchOpen(open);
+    engine?.setPerfReporting(open);
+    if (!open && engine) {
+      // Leaving benchmark mode: stop any run, and replace a stress scenario
+      // (not a real game) with a fresh game.
+      engine.stopBenchmark();
+      if (hud?.benchmarkScenario) engine.restart();
+    }
+  };
+
   return (
-    <div className={BENCH_MODE ? 'app app-bench' : 'app'}>
+    <div className={benchOpen ? 'app app-bench' : 'app'}>
       <header className="panel hud">
         <h1 className="title">Neon Bastion</h1>
+        <button
+          type="button"
+          className={benchOpen ? 'secondary bench-toggle bench-toggle-on' : 'secondary bench-toggle'}
+          aria-pressed={benchOpen}
+          onClick={toggleBenchmark}
+          data-testid="bench-toggle"
+        >
+          {benchOpen ? 'Hide benchmark' : 'Benchmark'}
+        </button>
         <GameHUD snapshot={hud} />
       </header>
 
@@ -64,7 +87,7 @@ export default function App() {
       </main>
 
       <aside className="panel selected">
-        {BENCH_MODE ? (
+        {benchOpen ? (
           <>
             <h2>Performance</h2>
             <PerformancePanel perf={hud?.perf ?? null} engine={() => engineRef.current} />
